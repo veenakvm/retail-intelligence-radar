@@ -76,3 +76,23 @@ export const AUTO_PIPELINE_MIN_FIT = 80;
 
 /** Most opportunities created automatically per collector run. */
 export const AUTO_PIPELINE_MAX_PER_RUN = 15;
+
+export interface WhoTheyAre { label: string; tone: 'buyer' | 'champion' | 'maybe' | 'other'; rank: number }
+
+/** Plain-language label for the sales team: what this person is to us, and how to use them. */
+export function whoTheyAre(title: string | null | undefined): WhoTheyAre {
+  const m = icpMatch(title);
+  const t = (title ?? '').toLowerCase();
+  if (m.fit === 'full') {
+    if (m.slot === 1) return { label: 'Decision maker', tone: 'buyer', rank: 1 };
+    if (m.slot === 2) return { label: 'Engineering buyer', tone: 'buyer', rank: 2 };
+    if (m.slot === 3 || m.slot === 4) return { label: 'QA buyer', tone: 'buyer', rank: m.slot };
+    if (m.slot === 5) return { label: 'Champion: best first contact', tone: 'champion', rank: 5 };
+    return { label: 'Champion', tone: 'champion', rank: 6 };
+  }
+  if (m.fit === 'partial') return { label: 'Possible fit: one level down', tone: 'maybe', rank: 7 };
+  if (m.fit === 'unknown') return { label: 'Check their title', tone: 'other', rank: 10 };
+  if (/founder|\bceo\b|chief executive|managing director|\bowner\b|chairman|\bpresident\b|\bcoo\b|chief operating/.test(t))
+    return { label: 'Leadership: ask for an intro to the tech head', tone: 'other', rank: 8 };
+  return { label: 'Other contact: can introduce you', tone: 'other', rank: 9 };
+}

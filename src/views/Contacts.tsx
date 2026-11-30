@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
 import type { Contact } from '../lib/types';
-import { icpMatch } from '../lib/icp';
+import { whoTheyAre } from '../lib/icp';
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
@@ -47,8 +47,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     opps.data?.find(o => o.company.toLowerCase() === draftCompany.trim().toLowerCase())?.id ?? null;
 
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Contact ID', 'Company', 'Name', 'Role', 'ICP role', 'Email', 'Phone', 'LinkedIn', 'How we found them', 'Notes'],
-    rows.map(c => { const m = icpMatch(c.role); return [c.id, c.company, c.full_name, c.role, m.fit === 'full' ? m.role : m.fit === 'partial' ? 'Partial fit' : m.fit === 'not' ? 'Not ICP' : '', c.email, c.phone, c.linkedin_url, c.source, c.notes]; }));
+    ['Company', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
+    rows.map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.email, c.phone, c.source, c.notes, c.id]));
 
   const missingTable = error && error.includes('contacts');
 

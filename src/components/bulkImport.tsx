@@ -8,7 +8,7 @@ import { ErrorNote, useToast } from './ui';
 
 /** The columns we store, and the header words people commonly use for each. */
 const FIELDS = [
-  { key: 'contact_id', label: 'Contact ID', names: ['contact id', 'radar contact id', 'radar id'] },
+  { key: 'contact_id', label: 'Contact ID', names: ['contact id', 'radar contact id', 'radar id', 'contact id keep for re upload'] },
   { key: 'company', label: 'Company', names: ['company', 'company name', 'account', 'account name', 'organisation', 'organization', 'employer'] },
   { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'person'] },
   { key: 'first_name', label: 'First name', names: ['first name', 'firstname', 'given name'] },
@@ -17,7 +17,7 @@ const FIELDS = [
   { key: 'email', label: 'Email', names: ['email', 'email address', 'e-mail', 'work email', 'mail'] },
   { key: 'phone', label: 'Phone', names: ['phone', 'phone number', 'mobile', 'mobile number', 'contact number', 'telephone', 'mobile phone'] },
   { key: 'linkedin_url', label: 'LinkedIn URL', names: ['linkedin', 'linkedin url', 'linkedin profile', 'person linkedin url'] },
-  { key: 'source', label: 'Source', names: ['source', 'how we found them', 'lead source'] },
+  { key: 'source', label: 'Source', names: ['source', 'how we found them', 'where we found them', 'lead source'] },
   { key: 'notes', label: 'Notes', names: ['notes', 'note', 'comments', 'remarks'] },
 ] as const;
 type FieldKey = typeof FIELDS[number]['key'];
@@ -111,7 +111,8 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
     const byKey = new Map(existing.map(c => [keyOf(c), c]));
     const seen = new Set<string>();
     return table.slice(1).map((r, i) => {
-      const full = get(r, 'full_name') || [get(r, 'first_name'), get(r, 'last_name')].filter(Boolean).join(' ');
+      const rawName = get(r, 'full_name');
+      const full = (/^\(?to find\)?$/i.test(rawName) ? '' : rawName) || [get(r, 'first_name'), get(r, 'last_name')].filter(Boolean).join(' ');
       const draft: Draft = {
         company: get(r, 'company'), full_name: full, role: get(r, 'role'), email: get(r, 'email').toLowerCase(),
         phone: get(r, 'phone'), linkedin_url: get(r, 'linkedin_url'), source: get(r, 'source'), notes: get(r, 'notes'),

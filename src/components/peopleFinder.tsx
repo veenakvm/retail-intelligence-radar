@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, CircleDashed, ExternalLink, Newspaper, Search, UserPlus, Users } from 'lucide-react';
-import { ICP_SLOTS, icpMatch } from '../lib/icp';
+import { ICP_SLOTS, icpMatch, whoTheyAre } from '../lib/icp';
 import { cleanLinkedIn, nameFromLinkedIn } from '../lib/linkedin';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
@@ -10,11 +10,10 @@ import { ErrorNote, Spinner, useToast } from './ui';
 
 /** How well a job title matches AlgoShack's ICP (retail and digital commerce). */
 export function IcpBadge({ title }: { title: string | null | undefined }) {
-  const m = icpMatch(title);
-  if (m.fit === 'unknown') return null;
-  const style = m.fit === 'full' ? 'bg-teal-50 text-teal-700' : m.fit === 'partial' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-500';
-  const label = m.fit === 'full' ? `ICP · ${m.role}` : m.fit === 'partial' ? 'ICP · partial fit' : 'Not ICP';
-  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style}`} title={m.role}>{label}</span>;
+  if (!title?.trim()) return null;
+  const w = whoTheyAre(title);
+  const style = { buyer: 'bg-teal-50 text-teal-700', champion: 'bg-sky-50 text-sky-700', maybe: 'bg-amber-50 text-amber-700', other: 'bg-gray-100 text-gray-600' }[w.tone];
+  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style}`}>{w.label}</span>;
 }
 
 interface NamedPerson { name: string; title: string; url: string; headline: string; publisher: string; published_at: string | null }
@@ -39,7 +38,7 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
     seen.add(k);
     people.push({ name: p.name, title: p.title, url: s.url, headline: s.title, publisher: s.publisher, published_at: s.published_at });
   }
-  const rank = (title: string) => { const m = icpMatch(title); return m.fit === 'full' ? (m.slot ?? 9) : m.fit === 'partial' ? 10 : m.fit === 'unknown' ? 11 : 12; };
+  const rank = (title: string) => whoTheyAre(title).rank;
   people.sort((a, b) => rank(a.title) - rank(b.title));
   const known = new Set(contacts.map(c => norm(c.full_name)));
 
