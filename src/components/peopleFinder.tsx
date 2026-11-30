@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { Check, ExternalLink, Newspaper, Search, UserPlus } from 'lucide-react';
+import { Check, CircleDashed, ExternalLink, Newspaper, Search, UserPlus } from 'lucide-react';
+import { ICP_SLOTS, icpMatch } from '../lib/icp';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { formatDate } from '../lib/format';
 import type { Contact, Opportunity } from '../lib/types';
 import { ErrorNote, Spinner, useToast } from './ui';
+
+/** How well a job title matches AlgoShack's ICP (retail and digital commerce). */
+export function IcpBadge({ title }: { title: string | null | undefined }) {
+  const m = icpMatch(title);
+  if (m.fit === 'unknown') return null;
+  const style = m.fit === 'full' ? 'bg-teal-50 text-teal-700' : m.fit === 'partial' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-500';
+  const label = m.fit === 'full' ? `ICP · ${m.role}` : m.fit === 'partial' ? 'ICP · partial fit' : 'Not ICP';
+  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style}`} title={m.role}>{label}</span>;
+}
 
 interface NamedPerson { name: string; title: string; url: string; headline: string; publisher: string; published_at: string | null }
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -28,6 +38,8 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
     seen.add(k);
     people.push({ name: p.name, title: p.title, url: s.url, headline: s.title, publisher: s.publisher, published_at: s.published_at });
   }
+  const rank = (title: string) => { const m = icpMatch(title); return m.fit === 'full' ? (m.slot ?? 9) : m.fit === 'partial' ? 10 : m.fit === 'unknown' ? 11 : 12; };
+  people.sort((a, b) => rank(a.title) - rank(b.title));
   const known = new Set(contacts.map(c => norm(c.full_name)));
 
   const add = async (p: NamedPerson) => {
@@ -53,7 +65,7 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
             return (
               <li key={p.name} className="flex items-start justify-between gap-2 py-2 text-xs">
                 <div className="min-w-0">
-                  <div><b>{p.name}</b>{p.title ? <span className="text-gray-600"> · {p.title}</span> : null}</div>
+                  <div className="flex flex-wrap items-center gap-1.5"><b>{p.name}</b>{p.title ? <span className="text-gray-600">· {p.title}</span> : null}<IcpBadge title={p.title} /></div>
                   <a href={p.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-[11px] text-brand-600 hover:underline">
                     <span className="truncate">{p.publisher || 'Source'}, {formatDate(p.published_at)}</span> <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
@@ -74,7 +86,7 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
 const g = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 
 /** One-click searches of public sources for the right person. Nothing is collected automatically. */
-export function FindRightPerson({ opp }: { opp: Opportunity }) {
+export function FindRightPerson({ opp, contacts }: { opp: Opportunity; contacts: Contact[] }) {
   const c = opp.company;
   const domain = (opp.company_domain || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   const links: { label: string; href: string; hint: string }[] = [
@@ -85,7 +97,8 @@ export function FindRightPerson({ opp }: { opp: Opportunity }) {
     { label: 'US filings', href: `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(`"${c}"`)}&forms=10-K,DEF%2014A`, hint: 'SEC: officers in 10-K and proxy' },
     { label: 'Switchboard and contact page', href: g(domain ? `site:${domain} contact` : `"${c}" corporate office phone`), hint: 'Ask for the person by name' },
   ];
-  const roles = ['CIO', 'CTO', 'Chief Digital Officer', 'Head of IT', 'Head of E-commerce', 'Head of Quality Assurance'];
+  const li = (r: string) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${r} ${c}`)}`;
+  const found = (slot: number) => contacts.filter(x => icpMatch(x.role).slot === slot && icpMatch(x.role).fit !== 'not');
 
   return (
     <section className="rounded-xl border border-line p-3">
@@ -99,13 +112,27 @@ export function FindRightPerson({ opp }: { opp: Opportunity }) {
           </a>
         ))}
       </div>
-      <p className="mt-2 text-[11px] font-semibold text-gray-600">LinkedIn people search (sign in to LinkedIn; search by hand only)</p>
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        {roles.map(r => (
-          <a key={r} href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${r} ${c}`)}`} target="_blank" rel="noreferrer"
-            className="rounded-full bg-[#eef2f8] px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-brand-50 hover:text-brand-600">{r}</a>
-        ))}
-      </div>
+      <h4 className="mt-3 text-[11px] font-bold text-gray-700">Who to find: AlgoShack ICP for retail and digital commerce</h4>
+      <p className="text-[10px] text-gray-500">Aim for five or six people per account. The technical champion is often the best first contact: they feel the testing pain daily and can bring in the buyer.</p>
+      <ol className="mt-1.5 divide-y divide-line rounded-lg border border-line">
+        {ICP_SLOTS.map(s => {
+          const have = found(s.slot);
+          return (
+            <li key={s.slot} className="flex flex-wrap items-start gap-2 px-2.5 py-2 text-xs">
+              {have.length ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" /> : <CircleDashed className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" />}
+              <div className="min-w-0 flex-1">
+                <div><b>{s.role}</b> <span className="text-gray-600">· {s.who}</span></div>
+                {have.length > 0
+                  ? <div className="text-[11px] text-teal-700">{have.map(x => x.full_name).join(', ')}</div>
+                  : <div className="mt-1 flex flex-wrap gap-1">{s.search.map(r => (
+                      <a key={r} href={li(r)} target="_blank" rel="noreferrer" className="rounded-full bg-[#eef2f8] px-2 py-0.5 text-[10px] font-semibold text-gray-700 hover:bg-brand-50 hover:text-brand-600">LinkedIn: {r}</a>
+                    ))}</div>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-1.5 text-[10px] text-gray-500">Not targets: IT infrastructure, security, data, sales, marketing, finance, HR and operations roles, and CEOs or COOs (except founder-CTOs). LinkedIn links open a search you read yourself while signed in; nothing is collected automatically.</p>
     </section>
   );
 }

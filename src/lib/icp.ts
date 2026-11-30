@@ -1,19 +1,72 @@
 // Ideal customer profile: who to look for at a target account, and when a signal becomes a lead.
 // Shared by the web app, the collector and the Apollo function. Edit to match how the team sells.
 
-/** Job titles searched in Apollo, most important first. */
+// Source: AlgoShack Target ICP, USA and India (25 October 2026), RetailTech and Digital Commerce.
+
+/** Target titles, most important first (also used for Apollo searches). */
 export const ICP_TITLES = [
-  'Chief Information Officer',
   'Chief Technology Officer',
+  'Chief Information Officer',
   'Chief Digital Officer',
-  'Head of IT',
-  'Head of Retail Technology',
-  'Head of E-commerce',
+  'Chief Engineering Officer',
   'VP Engineering',
-  'Director of Engineering',
-  'Head of Quality Assurance',
+  'Head of Engineering',
+  'Head of Platform Engineering',
+  'VP Quality Engineering',
+  'Head of Quality Engineering',
+  'Director of QA',
+  'Director of Test Automation',
   'QA Manager',
+  'Test Automation Manager',
+  'Test Architect',
 ];
+
+/** The 5-6 people to find at every account (ICP section 11), in order. */
+export const ICP_SLOTS = [
+  { slot: 1, role: 'Economic buyer', who: 'CTO, CIO or Chief Digital Officer (India: Co-founder & CTO, President – Technology)', search: ['CTO', 'CIO', 'Chief Digital Officer'] },
+  { slot: 2, role: 'Primary buyer', who: 'VP / Head of Engineering or Platform Engineering', search: ['VP Engineering', 'Head of Engineering'] },
+  { slot: 3, role: 'QA buyer', who: 'VP / Head of Quality Engineering or QA', search: ['Head of Quality Engineering', 'VP Quality Engineering'] },
+  { slot: 4, role: 'QA buyer', who: 'Director of QA or Test Automation', search: ['Director of QA', 'Director Test Automation'] },
+  { slot: 5, role: 'Technical champion', who: 'QA or test-automation manager, test architect, SDET lead', search: ['QA Manager', 'Test Architect', 'SDET Lead'] },
+  { slot: 6, role: 'Champion', who: 'Engineering productivity leader', search: ['Engineering Productivity'] },
+] as const;
+
+export type IcpFit = 'full' | 'partial' | 'not' | 'unknown';
+export interface IcpMatch { fit: IcpFit; role: string; slot: number | null }
+
+const has = (t: string, re: RegExp) => re.test(t);
+const SENIOR = /\b(s|e)?vp\b|vice president|\bhead\b|\bchief\b/;
+const QA = /\b(qa|quality|testing|test|tests|sdet|v ?& ?v|verification)\b/;
+const ENG = /\b(engineering|software|platform|technology|tech|r ?& ?d|digital|application development|product engineering)\b/;
+const NOT_TARGET = /\b(infrastructure|security|data|analytics|sales|marketing|finance|financial|cfo|ceo|coo|chro|hr|human resources|people|operations|investor|partnerships?|compliance|audit|merchandis\w*|supply chain|store operations|category|procurement|legal|assistant|intern)\b/;
+const FOUNDER_CTO = /founder.*\b(cto|chief technology)|\b(cto|chief technology).*founder/;
+
+/**
+ * Where a job title sits in AlgoShack's ICP for retail and digital commerce
+ * (decision makers, target titles and contact qualification, ICP sections 5, 6, 9 and 11).
+ */
+export function icpMatch(title: string | null | undefined): IcpMatch {
+  const t = ` ${(title ?? '').toLowerCase().replace(/[–—,/|()]/g, ' ').replace(/\s+/g, ' ')} `;
+  if (!t.trim()) return { fit: 'unknown', role: 'Title not known', slot: null };
+  if (has(t, FOUNDER_CTO)) return { fit: 'full', role: 'Economic buyer', slot: 1 };
+  if (has(t, NOT_TARGET) && !has(t, QA)) return { fit: 'not', role: 'Not a target role', slot: null };
+  if (has(t, /\b(cto|cio|cdo|cpto)\b|chief (technology|information|digital|engineering|product and technology|product & technology) officer|president\b.*\b(technology|tech|engineering)|(india|technology|tech) (technology )?cent(re|er) head|\bcentre head\b|\bcenter head\b|site leader/))
+    return { fit: 'full', role: 'Economic buyer', slot: 1 };
+  if (has(t, QA)) {
+    if (has(t, /\bavp\b|associate director|senior manager/)) return { fit: 'partial', role: 'One level down', slot: 5 };
+    if (has(t, SENIOR)) return { fit: 'full', role: 'QA buyer', slot: 3 };
+    if (has(t, /\bdirector\b/)) return { fit: 'full', role: 'QA buyer', slot: 4 };
+    if (has(t, /architect|\blead\b|manager/)) return { fit: 'full', role: 'Technical champion', slot: 5 };
+    return { fit: 'not', role: 'Individual contributor', slot: null };
+  }
+  if (has(t, /(engineering|developer) productivity/)) return { fit: 'full', role: 'Champion', slot: 6 };
+  if (has(t, ENG)) {
+    if (has(t, /\bavp\b|associate director|senior manager|engineering manager|architect/)) return { fit: 'partial', role: 'One level down', slot: null };
+    if (has(t, SENIOR) || has(t, /\bdirector\b|general manager|\bdgm\b/)) return { fit: 'full', role: 'Primary buyer', slot: 2 };
+    return { fit: 'not', role: 'Individual contributor', slot: null };
+  }
+  return { fit: 'not', role: 'Not a target role', slot: null };
+}
 
 /** Apollo seniority filters used alongside the titles. */
 export const ICP_SENIORITIES = ['c_suite', 'vp', 'head', 'director'];

@@ -375,7 +375,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
           {!addingContact && !editing && (
             <>
               <PeopleInNews opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
-              <FindRightPerson opp={opp} />
+              <FindRightPerson opp={opp} contacts={contacts.data ?? []} />
             </>
           )}
           {contacts.error && <ErrorNote message={contacts.error.includes('contacts') ? 'Contacts are not set up yet: run supabase/migrations/002_contacts.sql in Supabase.' : contacts.error} />}

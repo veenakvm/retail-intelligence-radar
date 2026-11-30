@@ -3,6 +3,7 @@ import { Linkedin, Mail, Pencil, Phone, Star, Trash2, UserRound } from 'lucide-r
 import { supabase } from '../lib/supabase';
 import type { Contact } from '../lib/types';
 import { ErrorNote } from './ui';
+import { IcpBadge } from './peopleFinder';
 
 export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source'> & {
   opportunity_id: string | null;
@@ -96,6 +97,7 @@ export function ContactCard({ contact, onEdit, onDelete, showCompany, isPrimary,
             {contact.full_name}
             {isPrimary && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Point of contact</span>}
             {contact.do_not_contact && <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Do not contact</span>}
+            <IcpBadge title={contact.role} />
             {contact.apollo_id && <span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">Apollo</span>}
           </div>
           <div className="mt-0.5 text-xs text-gray-500">{[contact.role, showCompany ? contact.company : ''].filter(Boolean).join(' · ') || 'Role not set'}</div>
