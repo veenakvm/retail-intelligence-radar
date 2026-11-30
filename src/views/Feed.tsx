@@ -55,7 +55,8 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
     if (!showAll) query = query.eq('relevant', true);
     if (country) query = query.eq('country', country);
     if (sector) query = query.eq('sector', sector);
-    if (kind) query = query.eq('signal_type', kind);
+    if (kind === 'money') query = query.in('signal_type', ['Investment', 'Acquisition']);
+    else if (kind) query = query.eq('signal_type', kind);
     if (line) query = query.eq('fit_area', line);
     if (Number(minFit) > 0) query = query.gte('fit_score', Number(minFit));
     if (days !== 'all') query = query.gte('published_at', new Date(Date.now() - Number(days) * 86400000).toISOString());
@@ -95,7 +96,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
 
   return (
     <>
-      <PageHeader eyebrow="01 · Catch the signal" title="Intelligence Feed"
+      <PageHeader eyebrow="01 · Catch the signal" title="Intelligence Radar"
         sub="Every article the daily collector found, classified by market, sector and signal type. Click a headline to open the source."
         actions={<button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>} />
 
@@ -112,7 +113,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
             <option value="">All sectors</option>{SECTORS.map(s => <option key={s}>{s}</option>)}
           </select>
           <select className="field w-auto" value={kind} onChange={e => reset(setKind)(e.target.value)} aria-label="Signal type">
-            <option value="">All signals</option>{SIGNAL_TYPES.map(s => <option key={s}>{s}</option>)}
+            <option value="">All signals</option><option value="money">Funding &amp; acquisitions</option>{SIGNAL_TYPES.map(s => <option key={s}>{s}</option>)}
           </select>
           <select className="field w-auto" value={line} onChange={e => reset(setLine)(e.target.value)} aria-label="Service line">
             <option value="">All service lines</option>{SERVICE_LINE_NAMES.map(s => <option key={s}>{s}</option>)}

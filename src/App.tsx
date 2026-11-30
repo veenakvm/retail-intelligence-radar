@@ -1,22 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Activity, BarChart3, BookOpen, ChevronDown, Megaphone, Contact as ContactIcon, Database, FileBarChart, KeyRound, LayoutDashboard, Swords, LogOut, Menu, Plus, Sparkles, Target, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, ChevronDown, Contact as ContactIcon, Database, FileBarChart, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { isConfigured, supabase } from './lib/supabase';
 import { ToastProvider, Spinner } from './components/ui';
 import Login, { SetPassword } from './views/Login';
 import Overview from './views/Overview';
 import Feed from './views/Feed';
-import Investments from './views/Investments';
 import Pipeline from './views/Pipeline';
 import Assistant from './views/Assistant';
 import Sources from './views/Sources';
 import Contacts from './views/Contacts';
 import ServiceLines from './views/ServiceLines';
-import Playbook from './views/Playbook';
 import WeeklyReport from './views/WeeklyReport';
-import Competitors from './views/Competitors';
 
-export type View = 'home' | 'feed' | 'invest' | 'pipeline' | 'contacts' | 'services' | 'playbook' | 'assistant' | 'sources' | 'report' | 'competitors';
+export type View = 'home' | 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report';
 
 // The sidebar follows the sales motion: catch the signal → build the pipeline → reach out and win → report.
 export type NavGroup = 'start' | 'signal' | 'pipeline' | 'win' | 'report' | 'admin';
@@ -31,13 +28,10 @@ export const GROUPS: { id: NavGroup; num?: string; title: string; dot: string; h
 
 const NAV: { id: View; label: string; icon: LucideIcon; group: NavGroup }[] = [
   { id: 'home', label: 'Overview', icon: LayoutDashboard, group: 'start' },
-  { id: 'feed', label: 'Intelligence Feed', icon: Activity, group: 'signal' },
-  { id: 'invest', label: 'Investment Radar', icon: TrendingUp, group: 'signal' },
-  { id: 'competitors', label: 'Competitor Watch', icon: Swords, group: 'signal' },
+  { id: 'feed', label: 'Intelligence Radar', icon: Activity, group: 'signal' },
   { id: 'assistant', label: 'AI Research Assistant', icon: Sparkles, group: 'signal' },
   { id: 'pipeline', label: 'Opportunity Pipeline', icon: Target, group: 'pipeline' },
   { id: 'contacts', label: 'Contacts', icon: ContactIcon, group: 'pipeline' },
-  { id: 'playbook', label: 'Outreach Playbook', icon: Megaphone, group: 'win' },
   { id: 'services', label: 'Our product that can help your growth', icon: BookOpen, group: 'win' },
   { id: 'report', label: 'Weekly Report', icon: FileBarChart, group: 'report' },
   { id: 'sources', label: 'Data Sources & Health', icon: Database, group: 'admin' },
@@ -181,8 +175,8 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <div className="min-h-screen lg:grid lg:grid-cols-[252px_1fr]">
-        <aside className="hidden lg:block lg:sticky lg:top-0 lg:h-screen">{sidebar}</aside>
+      <div className="min-h-screen lg:grid lg:grid-cols-[252px_1fr] print:block">
+        <aside className="hidden lg:block lg:sticky lg:top-0 lg:h-screen print:hidden">{sidebar}</aside>
         {menuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-navy/50" onClick={() => setMenuOpen(false)} />
@@ -190,7 +184,7 @@ export default function App() {
           </div>
         )}
         <main className="min-w-0">
-          <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-white px-4 py-3.5 text-sm sm:px-6">
+          <header className="sticky top-0 z-20 flex print:hidden items-center gap-2 border-b border-line bg-white px-4 py-3.5 text-sm sm:px-6">
             <button className="-ml-1 rounded p-1.5 text-gray-600 hover:bg-gray-100 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <span className="hidden text-gray-500 sm:inline">{activeGroup.num ? `${activeGroup.num} ${activeGroup.title}` : activeGroup.title} /</span> <b className="truncate">{active.label}</b>
             <div className="relative ml-auto">
@@ -218,14 +212,11 @@ export default function App() {
             {view === 'home' && <Overview go={go} />}
             {view === 'feed' && <Feed initialServiceLine={feedServiceLine} onFilterApplied={clearFeedFilter} />}
             {view === 'services' && <ServiceLines openFeed={l => { setFeedServiceLine(l); go('feed'); }} />}
-            {view === 'invest' && <Investments />}
             {view === 'pipeline' && <Pipeline openNew={pendingNew === 'pipeline'} onNewHandled={clearPending} />}
             {view === 'contacts' && <Contacts openNew={pendingNew === 'contacts'} onNewHandled={clearPending} />}
-            {view === 'playbook' && <Playbook />}
             {view === 'assistant' && <Assistant />}
             {view === 'sources' && <Sources />}
             {view === 'report' && <WeeklyReport />}
-            {view === 'competitors' && <Competitors />}
           </div>
         </main>
       </div>
