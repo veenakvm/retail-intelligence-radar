@@ -38,10 +38,15 @@ async function search(company: string, hint: string): Promise<Person[]> {
     });
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
-    const at = text.lastIndexOf('{"people"');
+    if (process.env.DEBUG) {
+      const searches = res.content.filter(b => b.type === 'server_tool_use').map(b => JSON.stringify((b as { input: unknown }).input));
+      const results = res.content.filter(b => b.type === 'web_search_tool_result').map(b => { const c = (b as { content: unknown }).content; return Array.isArray(c) ? `${c.length} results: ${c.slice(0, 3).map((r: { url?: string }) => r.url).join(' ')}` : JSON.stringify(c); });
+      console.log(`  [debug ${company}] stop=${res.stop_reason} searches=${searches.join(' | ')}\n  results=${results.join(' || ')}\n  tail=${text.slice(-600).replace(/\n/g, ' ')}`);
+    }
+    const at = text.search(/\{\s*"people"/);
     if (at < 0) return [];
     try {
-      const j = JSON.parse(text.slice(at).trim()) as { people?: Person[] };
+      const j = JSON.parse(text.slice(at).replace(/```\s*$/, '').trim()) as { people?: Person[] };
       return (j.people ?? []).filter(p =>
         p.name?.trim().split(/\s+/).length >= 2 &&
         /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(p.url ?? '') &&
@@ -55,7 +60,8 @@ async function search(company: string, hint: string): Promise<Person[]> {
 
 const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage').neq('stage', 'Closed').order('updated_at', { ascending: false });
 if (error) throw new Error(error.message);
-const todo = opps.filter(o => !(o.notes ?? '').includes(MARK)).slice(0, LIMIT);
+const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK)).slice(0, LIMIT);
 console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length}`);
 
 let added = 0, accountsWithPeople = 0, failed = 0;
@@ -76,7 +82,8 @@ async function work(o: (typeof todo)[number]) {
       if (e) throw new Error(e.message);
       added += fresh.length; accountsWithPeople++;
     }
-    await db.from('opportunities').update({ notes: `${o.notes ? o.notes + '\n' : ''}${MARK} ${today}: ${fresh.length} added.` }).eq('id', o.id);
+    const kept = (o.notes ?? '').split('\n').filter((l: string) => !l.startsWith(MARK)).join('\n');
+    await db.from('opportunities').update({ notes: `${kept ? kept + '\n' : ''}${MARK} ${today}: ${fresh.length} added.` }).eq('id', o.id);
     console.log(`${fresh.length ? '✓' : '–'} ${o.company}: ${fresh.map(p => `${p.name} (${p.title})`).join('; ') || 'no confident matches'}`);
   } catch (e) {
     failed++;

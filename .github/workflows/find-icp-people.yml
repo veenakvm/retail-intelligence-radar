@@ -6,6 +6,13 @@ on:
       limit:
         description: 'How many accounts to search in this run'
         default: '80'
+      only:
+        description: 'Optional: only these companies (comma-separated), searched again'
+        default: ''
+      debug:
+        description: 'Print search details'
+        type: boolean
+        default: false
 
 jobs:
   find:
@@ -25,3 +32,5 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           ACCOUNT_LIMIT: ${{ inputs.limit }}
+          ONLY: ${{ inputs.only }}
+          DEBUG: ${{ inputs.debug && '1' || '' }}
