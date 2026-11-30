@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { Contact } from '../lib/types';
 import { ErrorNote } from './ui';
 import { IcpBadge } from './peopleFinder';
+import { cleanLinkedIn, nameFromLinkedIn } from '../lib/linkedin';
 
 export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source'> & {
   opportunity_id: string | null;
@@ -13,11 +14,7 @@ export const emptyContact = (company = '', opportunity_id: string | null = null)
   company, opportunity_id, full_name: '', role: '', email: '', phone: '', linkedin_url: '', notes: '', source: '',
 });
 
-const normaliseLinkedIn = (url: string) => {
-  const u = url.trim();
-  if (!u) return '';
-  return /^https?:\/\//i.test(u) ? u : `https://${u.replace(/^\/+/, '')}`;
-};
+const normaliseLinkedIn = cleanLinkedIn;
 
 /** Add or edit a contact. Company can be locked when adding from an opportunity. */
 export function ContactForm({
@@ -64,7 +61,7 @@ export function ContactForm({
         </div>
         <div><label className="label">Email</label><input className="field" type="email" value={f.email} onChange={set('email')} placeholder="name@company.com" /></div>
         <div><label className="label">Phone</label><input className="field" type="tel" value={f.phone} onChange={set('phone')} placeholder="+91 98450 12345" /></div>
-        <div className="sm:col-span-2"><label className="label">LinkedIn profile</label><input className="field" value={f.linkedin_url} onChange={set('linkedin_url')} placeholder="linkedin.com/in/…" /></div>
+        <div className="sm:col-span-2"><label className="label">LinkedIn profile</label><input className="field" value={f.linkedin_url} onChange={e => { const v = e.target.value; setF({ ...f, linkedin_url: v, full_name: f.full_name || nameFromLinkedIn(v) }); }} placeholder="Paste the profile link: linkedin.com/in/…" /></div>
         <div className="sm:col-span-2"><label className="label">How we found them</label><input className="field" value={f.source} onChange={set('source')} placeholder="e.g. Speaker at Retail Tech Summit, referral from …" /></div>
         <div className="sm:col-span-2"><label className="label">Notes</label><textarea className="field min-h-[70px]" value={f.notes} onChange={set('notes')} /></div>
       </div>

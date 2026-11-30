@@ -28,7 +28,7 @@ export function formatAmount(amount: number | null, currency: string | null): st
 export function downloadCsv(name: string, header: string[], rows: (string | number | null | undefined)[][]) {
   const text = [header, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);

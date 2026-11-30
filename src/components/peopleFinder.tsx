@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, CircleDashed, ExternalLink, Newspaper, Search, UserPlus, Users } from 'lucide-react';
 import { ICP_SLOTS, icpMatch } from '../lib/icp';
+import { cleanLinkedIn, nameFromLinkedIn } from '../lib/linkedin';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { formatDate } from '../lib/format';
@@ -83,11 +84,50 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
   );
 }
 
+/** Paste a LinkedIn profile link; name is suggested from the link, title from the ICP role. */
+function QuickAdd({ opp, defaultTitle, onSaved, onCancel }: { opp: Opportunity; defaultTitle: string; onSaved: () => void; onCancel: () => void }) {
+  const toast = useToast();
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr('');
+    if (!/linkedin\.com\/(in|pub)\//i.test(url)) return setErr('Paste the person’s profile link, e.g. linkedin.com/in/…');
+    if (!name.trim()) return setErr('Add their name.');
+    setBusy(true);
+    const { error } = await supabase.from('contacts').insert({
+      company: opp.company, opportunity_id: opp.id, full_name: name.trim(), role: title.trim(),
+      linkedin_url: cleanLinkedIn(url), source: 'LinkedIn (added by hand)', notes: 'Email and phone not yet found.',
+    });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    toast(`${name.trim()} added to ${opp.company}`); onSaved();
+  };
+  return (
+    <form onSubmit={save} className="mt-1.5 space-y-1.5 rounded-lg border border-teal-200 bg-white p-2">
+      <input className="field py-1.5 text-xs" autoFocus value={url} placeholder="Paste LinkedIn profile link (linkedin.com/in/…)"
+        onChange={e => { setUrl(e.target.value); if (!name) setName(nameFromLinkedIn(e.target.value)); }} aria-label="LinkedIn profile link" />
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        <input className="field py-1.5 text-xs" value={name} onChange={e => setName(e.target.value)} placeholder="Full name (check it)" aria-label="Full name" />
+        <input className="field py-1.5 text-xs" value={title} onChange={e => setTitle(e.target.value)} placeholder={`Title, e.g. ${defaultTitle}`} aria-label="Title" />
+      </div>
+      {err && <p className="text-[11px] text-red-600">{err}</p>}
+      <div className="flex justify-end gap-1.5">
+        <button type="button" className="btn py-1 text-[11px]" onClick={onCancel}>Cancel</button>
+        <button className="btn-primary py-1 text-[11px]" disabled={busy}>Add to this opportunity</button>
+      </div>
+    </form>
+  );
+}
+
 const g = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 
 /** One-click searches of public sources for the right person. Nothing is collected automatically. */
-export function FindRightPerson({ opp, contacts }: { opp: Opportunity; contacts: Contact[] }) {
+export function FindRightPerson({ opp, contacts, onAdded }: { opp: Opportunity; contacts: Contact[]; onAdded: () => void }) {
   const c = opp.company;
+  const [addingSlot, setAddingSlot] = useState<number | null>(null);
   const domain = (opp.company_domain || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   const links: { label: string; href: string; hint: string }[] = [
     { label: 'Leadership page', href: g(domain ? `site:${domain} (leadership OR management OR "our team")` : `"${c}" leadership team`), hint: 'Company website' },
@@ -112,11 +152,19 @@ export function FindRightPerson({ opp, contacts }: { opp: Opportunity; contacts:
               {have.length ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" /> : <CircleDashed className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" />}
               <div className="min-w-0 flex-1">
                 <div><b>{s.role}</b> <span className="text-gray-600">· {s.who}</span></div>
-                {have.length > 0
-                  ? <div className="text-[11px] text-teal-700">{have.map(x => x.full_name).join(', ')}</div>
-                  : <div className="mt-1 flex flex-wrap gap-1">{s.search.map(r => (
+                {have.length > 0 && <div className="text-[11px] text-teal-700">{have.map(x => x.full_name).join(', ')}</div>}
+                {addingSlot === s.slot ? (
+                  <QuickAdd opp={opp} defaultTitle={s.search[0]} onCancel={() => setAddingSlot(null)} onSaved={() => { setAddingSlot(null); onAdded(); }} />
+                ) : (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {have.length === 0 && s.search.map(r => (
                       <a key={r} href={li(r)} target="_blank" rel="noreferrer" className="rounded-full bg-[#eef2f8] px-2 py-0.5 text-[10px] font-semibold text-gray-700 hover:bg-brand-50 hover:text-brand-600">LinkedIn: {r}</a>
-                    ))}</div>}
+                    ))}
+                    <button onClick={() => setAddingSlot(s.slot)} className="flex items-center gap-0.5 rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-700 hover:bg-teal-50">
+                      <UserPlus className="h-3 w-3" /> Add from LinkedIn
+                    </button>
+                  </div>
+                )}
               </div>
             </li>
           );

@@ -2,11 +2,13 @@ import { useId, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Contact } from '../lib/types';
+import { cleanLinkedIn } from '../lib/linkedin';
 import { Dialog } from './overlay';
 import { ErrorNote, useToast } from './ui';
 
 /** The columns we store, and the header words people commonly use for each. */
 const FIELDS = [
+  { key: 'contact_id', label: 'Contact ID', names: ['contact id', 'radar contact id', 'radar id'] },
   { key: 'company', label: 'Company', names: ['company', 'company name', 'account', 'account name', 'organisation', 'organization', 'employer'] },
   { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'person'] },
   { key: 'first_name', label: 'First name', names: ['first name', 'firstname', 'given name'] },
@@ -20,8 +22,9 @@ const FIELDS = [
 ] as const;
 type FieldKey = typeof FIELDS[number]['key'];
 type Draft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'source' | 'notes'>;
-type Status = 'new' | 'dup-file' | 'dup-existing' | 'invalid' | 'example';
-interface Parsed { row: number; draft: Draft; status: Status; problem?: string }
+type Status = 'new' | 'update' | 'dup-file' | 'dup-existing' | 'invalid' | 'example';
+type Patch = Partial<Pick<Contact, 'email' | 'phone' | 'linkedin_url' | 'role'>>;
+interface Parsed { row: number; draft: Draft; status: Status; problem?: string; existingId?: string; patch?: Patch }
 
 const MAX_ROWS = 5000;
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -75,6 +78,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
   const [table, setTable] = useState<string[][] | null>(null);
   const [mapping, setMapping] = useState<Partial<Record<FieldKey, number>>>({});
   const [removeDuplicates, setRemoveDuplicates] = useState(true);
+  const [fillMissing, setFillMissing] = useState(true);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -102,6 +106,9 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
     if (!table) return [];
     const get = (r: string[], k: FieldKey) => { const i = mapping[k]; return i == null ? '' : String(r[i] ?? '').trim(); };
     const existingKeys = new Set(existing.map(c => keyOf(c)));
+    const byId = new Map(existing.map(c => [c.id, c]));
+    const byLinkedIn = new Map(existing.filter(c => c.linkedin_url).map(c => [cleanLinkedIn(c.linkedin_url).toLowerCase(), c]));
+    const byKey = new Map(existing.map(c => [keyOf(c), c]));
     const seen = new Set<string>();
     return table.slice(1).map((r, i) => {
       const full = get(r, 'full_name') || [get(r, 'first_name'), get(r, 'last_name')].filter(Boolean).join(' ');
@@ -111,6 +118,20 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
       };
       const row = i + 2;
       if (draft.email.endsWith('@example.com')) return { row, draft, status: 'example' as const };
+      // A person already in Contacts (by Contact ID, LinkedIn link, email, or name at company): fill in what is missing.
+      const id = get(r, 'contact_id');
+      const match = (id && byId.get(id)) || (draft.linkedin_url && byLinkedIn.get(cleanLinkedIn(draft.linkedin_url).toLowerCase())) || byKey.get(keyOf(draft));
+      if (match) {
+        const patch: Patch = {};
+        if (draft.email && !match.email && /^\S+@\S+\.\S+$/.test(draft.email)) patch.email = draft.email;
+        if (draft.phone && !match.phone) patch.phone = draft.phone;
+        if (draft.linkedin_url && !match.linkedin_url) patch.linkedin_url = cleanLinkedIn(draft.linkedin_url);
+        if (draft.role && !match.role) patch.role = draft.role;
+        const filled = { ...draft, company: draft.company || match.company, full_name: draft.full_name || match.full_name };
+        return Object.keys(patch).length
+          ? { row, draft: filled, status: 'update' as const, existingId: match.id, patch }
+          : { row, draft: filled, status: 'dup-existing' as const };
+      }
       if (!draft.company || !draft.full_name) return { row, draft, status: 'invalid' as const, problem: !draft.company ? 'No company' : 'No name' };
       if (draft.email && !/^\S+@\S+\.\S+$/.test(draft.email)) return { row, draft, status: 'invalid' as const, problem: 'Email looks wrong' };
       const k = keyOf(draft);
@@ -123,13 +144,20 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
 
   const count = (s: Status) => parsed.filter(p => p.status === s).length;
   const toImport = parsed.filter(p => p.status === 'new' || (!removeDuplicates && (p.status === 'dup-file' || p.status === 'dup-existing')));
-  const missingRequired = table && (mapping.company == null || (mapping.full_name == null && mapping.first_name == null));
+  const toUpdate = fillMissing ? parsed.filter(p => p.status === 'update') : [];
+  const missingRequired = table && mapping.contact_id == null && (mapping.company == null || (mapping.full_name == null && mapping.first_name == null));
 
   const importNow = async () => {
     setBusy(true); setErr('');
     const oppFor = (company: string) => opportunities.find(o => o.company.toLowerCase() === company.toLowerCase())?.id ?? null;
     const stamp = `Bulk upload ${new Date().toISOString().slice(0, 10)}`;
     const rows = toImport.map(p => ({ ...p.draft, source: p.draft.source || stamp, opportunity_id: oppFor(p.draft.company) }));
+    let updated = 0;
+    for (const p of toUpdate) {
+      const { error } = await supabase.from('contacts').update(p.patch!).eq('id', p.existingId!);
+      if (error) { setBusy(false); setErr(`Stopped after updating ${updated}: ${error.message}`); if (updated) onImported(updated); return; }
+      updated++;
+    }
     let done = 0;
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await supabase.from('contacts').insert(rows.slice(i, i + 200));
@@ -137,12 +165,13 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
       done += rows.slice(i, i + 200).length;
     }
     setBusy(false);
-    toast(`${done} contact${done === 1 ? '' : 's'} imported`);
-    onImported(done);
+    toast([done && `${done} contact${done === 1 ? '' : 's'} added`, updated && `${updated} updated with new details`].filter(Boolean).join(', ') || 'Nothing to change');
+    onImported(done + updated);
   };
 
   const STATUS_LABEL: Record<Status, [string, string]> = {
     new: ['New', 'bg-teal-50 text-teal-700'],
+    update: ['Adds missing details', 'bg-sky-50 text-sky-700'],
     'dup-file': ['Duplicate in file', 'bg-amber-50 text-amber-700'],
     'dup-existing': ['Already in contacts', 'bg-amber-50 text-amber-700'],
     invalid: ['Skipped', 'bg-red-50 text-red-700'],
@@ -179,6 +208,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
             {missingRequired && <ErrorNote message="Could not find a Company column and a Name column. Use the template's headers: Company, Full name." />}
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-700">{count('new')} new</span>
+              {count('update') > 0 && <span className="rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-700">{count('update')} existing contacts get new email, phone or LinkedIn</span>}
               <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">{count('dup-file')} duplicates in the file</span>
               <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">{count('dup-existing')} already in contacts</span>
               {count('invalid') > 0 && <span className="rounded-full bg-red-50 px-2.5 py-1 font-semibold text-red-700">{count('invalid')} missing company or name</span>}
@@ -188,6 +218,12 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
               <input type="checkbox" className="mt-0.5 accent-brand-500" checked={removeDuplicates} onChange={e => setRemoveDuplicates(e.target.checked)} />
               <span><b>Remove duplicates</b> (recommended): skip rows repeated in the file and people already in Contacts. A duplicate is the same email, or, when there is no email, the same name at the same company.</span>
             </label>
+            {count('update') > 0 && (
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" className="mt-0.5 accent-brand-500" checked={fillMissing} onChange={e => setFillMissing(e.target.checked)} />
+                <span><b>Fill in missing details on existing contacts</b> (for files returned by your agency): adds email, phone, LinkedIn or title only where the contact has none. Nothing already saved is overwritten.</span>
+              </label>
+            )}
             <div className="max-h-64 overflow-auto rounded-lg border border-line">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-[#f4f7fb]">
@@ -196,7 +232,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
                 <tbody>
                   {parsed.slice(0, 200).map(p => {
                     const [label, cls] = STATUS_LABEL[p.status];
-                    const skipped = p.status === 'invalid' || p.status === 'example' || (removeDuplicates && p.status !== 'new');
+                    const skipped = p.status === 'invalid' || p.status === 'example' || (p.status === 'update' ? !fillMissing : removeDuplicates && p.status !== 'new');
                     return (
                       <tr key={p.row} className={skipped ? 'text-gray-400' : ''}>
                         <td className="td">{p.row}</td><td className="td">{p.draft.company}</td><td className="td">{p.draft.full_name}</td>
@@ -212,8 +248,8 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
             <p className="text-[11px] text-gray-500">Contacts are linked to an open opportunity when the company name matches. Nothing is saved until you click Import.</p>
             <div className="flex justify-end gap-2">
               <button className="btn" onClick={onClose}>Cancel</button>
-              <button className="btn-primary" disabled={busy || !toImport.length || !!missingRequired} onClick={importNow}>
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Import {toImport.length} contact{toImport.length === 1 ? '' : 's'}
+              <button className="btn-primary" disabled={busy || (!toImport.length && !toUpdate.length) || !!missingRequired} onClick={importNow}>
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {[toImport.length && `Add ${toImport.length}`, toUpdate.length && `Update ${toUpdate.length}`].filter(Boolean).join(' · ') || 'Nothing to import'}
               </button>
             </div>
           </div>

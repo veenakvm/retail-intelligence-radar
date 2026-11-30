@@ -350,7 +350,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
 
       {tab === 'contacts' && (
         <div className="space-y-2">
-          <FindRightPerson opp={opp} contacts={contacts.data ?? []} />
+          <FindRightPerson opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
           <PeopleInNews opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
           {addingContact || editing ? (
             <div className="rounded-xl border border-brand-100 bg-brand-50/40 p-3">

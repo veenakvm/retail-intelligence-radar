@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Search, Sparkles, Upload, UserPlus } from 'lucide-react';
+import { Download, Search, Send, Sparkles, Upload, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
 import type { Contact } from '../lib/types';
+import { icpMatch } from '../lib/icp';
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
+import { AgencyExportDialog } from '../components/agencyExport';
 
 export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
@@ -18,6 +20,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [editing, setEditing] = useState<Contact | null>(null);
   const [apollo, setApollo] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [agency, setAgency] = useState(false);
 
   useEffect(() => { if (openNew) { setAdding(true); onNewHandled?.(); } }, [openNew, onNewHandled]);
 
@@ -44,8 +47,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     opps.data?.find(o => o.company.toLowerCase() === draftCompany.trim().toLowerCase())?.id ?? null;
 
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Name', 'Role', 'Email', 'Phone', 'LinkedIn', 'How we found them', 'Notes'],
-    rows.map(c => [c.company, c.full_name, c.role, c.email, c.phone, c.linkedin_url, c.source, c.notes]));
+    ['Contact ID', 'Company', 'Name', 'Role', 'ICP role', 'Email', 'Phone', 'LinkedIn', 'How we found them', 'Notes'],
+    rows.map(c => { const m = icpMatch(c.role); return [c.id, c.company, c.full_name, c.role, m.fit === 'full' ? m.role : m.fit === 'partial' ? 'Partial fit' : m.fit === 'not' ? 'Not ICP' : '', c.email, c.phone, c.linkedin_url, c.source, c.notes]; }));
 
   const missingTable = error && error.includes('contacts');
 
@@ -57,6 +60,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
           <button className="btn-primary" onClick={() => setApollo(true)}><Sparkles className="h-3.5 w-3.5" /> Find in Apollo</button>
           <button className="btn" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           <button className="btn" onClick={() => setBulk(true)}><Upload className="h-3.5 w-3.5" /> Bulk upload</button>
+          <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> Export for agency</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
@@ -127,6 +131,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <BulkImportDialog existing={data ?? []} opportunities={opps.data ?? []}
           onClose={() => setBulk(false)} onImported={() => { setBulk(false); reload(); }} />
       )}
+      {agency && <AgencyExportDialog contacts={data ?? []} company={company} onClose={() => setAgency(false)} />}
     </>
   );
 }
