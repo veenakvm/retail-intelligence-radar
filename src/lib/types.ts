@@ -59,7 +59,7 @@ export interface Opportunity {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  signal?: Pick<Signal, 'url' | 'title'> | null;
+  signal?: (Pick<Signal, 'url' | 'title'> & { fit_score?: number | null }) | null;
   poc?: { full_name: string; role: string; phone: string; email: string } | null;
 }
 

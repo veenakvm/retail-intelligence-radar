@@ -3,7 +3,7 @@ import { fetchGoogleNews, fetchGdelt, fetchSec, fetchPressReleases, fetchNewsFee
 import { classifyAll, MODEL } from './classify.ts';
 import { MAX_CLASSIFY } from './config.ts';
 import { SERVICE_LINE_NAMES, toServiceLine } from '../src/lib/serviceLines.ts';
-import { AUTO_PIPELINE_MIN_FIT, AUTO_PIPELINE_MAX_PER_RUN } from '../src/lib/icp.ts';
+import { AUTO_PIPELINE_MIN_FIT, AUTO_PIPELINE_MAX_PER_RUN, priorityForScore } from '../src/lib/icp.ts';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -190,7 +190,7 @@ async function main() {
         signal_id: sg.id,
         trigger: sg.summary || sg.title,
         fit: sg.fit_area || '',
-        priority: (sg.fit_score ?? 0) >= 88 ? 'High' : 'Medium',
+        priority: priorityForScore(sg.fit_score),
         stage: 'Research',
         next_action: sg.score_improvement || 'Validate the signal and identify the decision-maker',
         notes: `Added automatically by the Radar from a fit ${sg.fit_score}/100 signal.`,

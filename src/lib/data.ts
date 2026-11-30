@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import type { Opportunity, Signal, TeamMember } from './types';
+import { priorityForScore } from './icp';
 
 /** Small fetch hook: returns data, loading, error and a reload function. */
 export function useQuery<T>(run: () => PromiseLike<{ data: T | null; error: { message: string } | null }>, deps: unknown[]) {
@@ -32,7 +33,7 @@ export async function createOpportunityFromSignal(signal: Signal): Promise<{ cre
     signal_id: signal.id,
     trigger: signal.summary || signal.title,
     fit: signal.fit_area || '',
-    priority: (signal.fit_score ?? 0) >= 80 ? 'High' : (signal.fit_score ?? 0) >= 60 ? 'Medium' : 'Low',
+    priority: priorityForScore(signal.fit_score),
     stage: 'Research',
     next_action: signal.score_improvement || 'Validate the signal and identify the decision-maker',
   };

@@ -56,14 +56,14 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   useEffect(() => { if (openNew) { setAdding(true); onNewHandled?.(); } }, [openNew, onNewHandled]);
 
   const { data, error, loading, reload } = useQuery<OppWithCount[]>(async () => {
-    const sel = (extra: string) => `*, signal:signals(url, title), contacts:contacts!contacts_opportunity_id_fkey(full_name, role, linkedin_url, do_not_contact${extra}), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)`;
+    const sel = (extra: string) => `*, signal:signals(url, title, fit_score), contacts:contacts!contacts_opportunity_id_fkey(full_name, role, linkedin_url, do_not_contact${extra}), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)`;
     const full = await supabase.from('opportunities').select(sel(', agency_sent_at')).order('updated_at', { ascending: false });
     if (!full.error) return full;
     // Before migration 008 there is no agency_sent_at column.
     const noSent = await supabase.from('opportunities').select(sel('')).order('updated_at', { ascending: false });
     if (!noSent.error) return noSent;
     // Before migration 003 there is no point-of-contact column.
-    return supabase.from('opportunities').select('*, signal:signals(url, title), contacts(full_name, role, linkedin_url)').order('updated_at', { ascending: false });
+    return supabase.from('opportunities').select('*, signal:signals(url, title, fit_score), contacts(full_name, role, linkedin_url)').order('updated_at', { ascending: false });
   }, []);
 
   const rows = useMemo(() => (data ?? []).filter(o =>
@@ -211,7 +211,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                     {o.poc && <PocLine poc={o.poc} />}
                     <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} onMore={() => setOpenId(o.id)} />
                   </td>
-                  <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} /></td>
+                  <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} />
+                    {o.signal?.fit_score != null && <div className="mt-1 text-[10px] text-gray-500" title="Priority is set from the fit score: 51+ High, 30–50 Medium, 29 and below Low">Fit score {o.signal.fit_score}</div>}</td>
                   <td className="td"><StageSelect value={o.stage} onChange={v => update(o.id, { stage: v }, 'Stage updated')} /></td>
                   <td className="td"><OwnerSelect team={team.data ?? []} value={o.owner_id} onChange={v => update(o.id, { owner_id: v }, 'Owner updated')} /></td>
                   <td className="td max-w-[220px]">{o.next_action || '—'}</td>

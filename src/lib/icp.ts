@@ -96,3 +96,9 @@ export function whoTheyAre(title: string | null | undefined): WhoTheyAre {
     return { label: 'Leadership: ask for an intro to the tech head', tone: 'other', rank: 8 };
   return { label: 'Other contact: can introduce you', tone: 'other', rank: 9 };
 }
+
+/** Pipeline priority from the fit score: 51+ High, 30–50 Medium, 29 and below Low. */
+export function priorityForScore(score: number | null | undefined): 'High' | 'Medium' | 'Low' {
+  const s = score ?? 0;
+  return s >= 51 ? 'High' : s >= 30 ? 'Medium' : 'Low';
+}
