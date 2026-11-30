@@ -103,6 +103,7 @@ export interface Contact {
   apollo_id?: string | null;
   do_not_contact?: boolean;
   phone_status?: string;
+  agency_sent_at?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

@@ -27,7 +27,7 @@ const STAGE_ACCENT: Record<string, string> = {
   Closed: 'bg-gray-300',
 };
 
-type ContactLite = { full_name: string; role: string; linkedin_url: string; do_not_contact?: boolean };
+type ContactLite = { full_name: string; role: string; linkedin_url: string; do_not_contact?: boolean; agency_sent_at?: string | null };
 type OppWithCount = Opportunity & { contacts?: ContactLite[] };
 
 export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
@@ -42,16 +42,26 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [dragId, setDragId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [agency, setAgency] = useState(false);
+  // Accounts each person ticks are remembered for them in this browser.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!me) return;
+    try { const v = JSON.parse(localStorage.getItem(`pipelineSelected:${me}`) || '[]'); if (Array.isArray(v)) setPicked(new Set(v as string[])); } catch { /* ignore */ }
+  }, [me]);
+  const savePicked = (next: Set<string>) => { setPicked(next); try { if (me) localStorage.setItem(`pipelineSelected:${me}`, JSON.stringify([...next])); } catch { /* private mode */ } };
+  const togglePick = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); savePicked(n); };
 
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setMe(data.user?.id ?? null)); }, []);
   useEffect(() => { try { localStorage.setItem('pipelineLayout', layout); } catch { /* private mode */ } }, [layout]);
   useEffect(() => { if (openNew) { setAdding(true); onNewHandled?.(); } }, [openNew, onNewHandled]);
 
   const { data, error, loading, reload } = useQuery<OppWithCount[]>(async () => {
-    const full = await supabase.from('opportunities')
-      .select('*, signal:signals(url, title), contacts:contacts!contacts_opportunity_id_fkey(full_name, role, linkedin_url, do_not_contact), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)')
-      .order('updated_at', { ascending: false });
+    const sel = (extra: string) => `*, signal:signals(url, title), contacts:contacts!contacts_opportunity_id_fkey(full_name, role, linkedin_url, do_not_contact${extra}), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)`;
+    const full = await supabase.from('opportunities').select(sel(', agency_sent_at')).order('updated_at', { ascending: false });
     if (!full.error) return full;
+    // Before migration 008 there is no agency_sent_at column.
+    const noSent = await supabase.from('opportunities').select(sel('')).order('updated_at', { ascending: false });
+    if (!noSent.error) return noSent;
     // Before migration 003 there is no point-of-contact column.
     return supabase.from('opportunities').select('*, signal:signals(url, title), contacts(full_name, role, linkedin_url)').order('updated_at', { ascending: false });
   }, []);
@@ -87,7 +97,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         sub="Shared with the whole team. Drag cards between stages; click a card to see its details, contacts and history."
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>
-          <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> Export for agency</button>
+          <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> {picked.size ? `Export ${picked.size} selected for agency` : 'Export for agency'}</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
@@ -106,6 +116,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       </div>
 
+      {picked.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-2.5 text-xs">
+          <b>{picked.size} account{picked.size === 1 ? '' : 's'} selected</b>
+          <button className="btn-primary" onClick={() => setAgency(true)}><Send className="h-3.5 w-3.5" /> Export selected for agency</button>
+          <button className="btn ml-auto" onClick={() => savePicked(new Set())}>Clear selection</button>
+        </div>
+      )}
       {error && <ErrorNote message={error} />}
       {loading ? <Spinner /> : rows.length === 0 ? (
         <div className="card"><Empty>No opportunities yet. Add one, or use “Pipeline” on a signal in the Intelligence Feed.</Empty></div>
@@ -142,7 +159,10 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                         className={`cursor-pointer rounded-lg border border-line bg-white p-3 shadow-[0_1px_2px_rgb(15_23_42/0.05)] hover:border-brand-500 ${dragId === o.id ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="text-[13px] font-bold leading-snug">{o.company}</div>
+                          <label className="flex items-start gap-1.5 text-[13px] font-bold leading-snug" onClick={e => e.stopPropagation()}>
+                            <input type="checkbox" className="mt-0.5 accent-brand-500" checked={picked.has(o.id)} onChange={() => togglePick(o.id)} aria-label={`Select ${o.company}`} />
+                            <span>{o.company}</span>
+                          </label>
                           <span className="flex shrink-0 gap-1">
                             {o.closed_outcome && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.closed_outcome === 'won' ? 'bg-teal-50 text-teal-700' : 'bg-red-50 text-red-700'}`}>{o.closed_outcome === 'won' ? 'Won' : 'Lost'}</span>}
                             {o.auto_created && <span className="flex items-center gap-0.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-600" title="Added automatically from a high-fit signal"><Sparkles className="h-2.5 w-2.5" />Auto</span>}
@@ -171,13 +191,17 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <table className="w-full min-w-[980px]">
             <thead>
               <tr>
+                <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
+                  checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
+                  onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
                 <th className="th">Account</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
                 <th className="th">Priority</th><th className="th">Stage</th><th className="th">Owner</th><th className="th">Next action</th>
               </tr>
             </thead>
             <tbody>
               {rows.map(o => (
-                <tr key={o.id} className="hover:bg-[#f8fafc]">
+                <tr key={o.id} className={`hover:bg-[#f8fafc] ${picked.has(o.id) ? 'bg-brand-50/40' : ''}`}>
+                  <td className="td"><input type="checkbox" className="accent-brand-500" checked={picked.has(o.id)} onChange={() => togglePick(o.id)} aria-label={`Select ${o.company}`} /></td>
                   <td className="td">
                     <button className="text-left font-bold hover:text-brand-600" onClick={() => setOpenId(o.id)}>{o.company}</button>
                     <div className="text-[11px] text-gray-500">Updated {formatDate(o.updated_at)}</div>
@@ -211,7 +235,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           onUpdate={(patch, msg) => update(open.id, patch, msg)}
           onCloseRequested={() => setClosingId(open.id)} />
       )}
-      {agency && <PipelineAgencyExportDialog opps={data ?? []} onClose={() => setAgency(false)} />}
+      {agency && <PipelineAgencyExportDialog opps={(data ?? []).filter(o => !picked.size || picked.has(o.id))} picked={picked.size > 0} onClose={() => setAgency(false)} onExported={reload} />}
       {closing && <CloseDialog opp={closing} onClose={() => setClosingId(null)} onDone={reload} />}
     </>
   );
@@ -226,6 +250,7 @@ function PeopleList({ people, skip, max = 3, onMore }: { people: ContactLite[]; 
       {list.slice(0, max).map(c => (
         <li key={c.full_name} className="leading-snug">
           <span className="font-semibold text-gray-800">{c.full_name}</span>
+          {c.agency_sent_at && <span className="ml-1 rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500" title={`Sent to agency ${formatDate(c.agency_sent_at)}`}>sent</span>}
           {c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="ml-1 font-semibold text-[#0a66c2] hover:underline" aria-label={`${c.full_name} on LinkedIn`}>in</a>}
           <span className="block text-gray-500">{c.role ? `${c.role} · ` : ''}{whoTheyAre(c.role).label}</span>
         </li>
