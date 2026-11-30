@@ -3,7 +3,7 @@ import { Download } from 'lucide-react';
 import { downloadCsv } from '../lib/format';
 import { icpMatch, whoTheyAre } from '../lib/icp';
 import { supabase } from '../lib/supabase';
-import { useQuery, useTeam } from '../lib/data';
+import { useQuery } from '../lib/data';
 import type { Contact, Opportunity } from '../lib/types';
 import { Dialog } from './overlay';
 import { Spinner, useToast } from './ui';
@@ -57,13 +57,11 @@ type Row = { company: string; rank: number; cells: string[]; contactId: string }
  */
 export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }: { opps: Opportunity[]; picked: boolean; onClose: () => void; onExported: () => void }) {
   const toast = useToast();
-  const team = useTeam();
   const [includeClosed, setIncludeClosed] = useState(picked);
   const [includeSent, setIncludeSent] = useState(false);
   const [missingOnly, setMissingOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const contacts = useQuery<Contact[]>(() => supabase.from('contacts').select('*').not('opportunity_id', 'is', null).limit(5000), []);
-  const owner = (id: string | null) => { const m = team.data?.find(t => t.user_id === id); return m ? m.full_name || m.email : 'Unassigned'; };
 
   const accounts = opps.filter(o => includeClosed || o.stage !== 'Closed');
   const rows: Row[] = [];
@@ -72,7 +70,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
     for (const c of (contacts.data ?? []).filter(x => x.opportunity_id === o.id && !x.do_not_contact)) {
       if (c.agency_sent_at && !includeSent) { alreadySent++; continue; }
       if (missingOnly && c.email && c.phone) continue;
-      rows.push({ company: o.company, rank: whoTheyAre(c.role).rank, contactId: c.id, cells: [o.company, c.full_name, c.role, c.email, c.phone, owner(o.owner_id)] });
+      rows.push({ company: o.company, rank: whoTheyAre(c.role).rank, contactId: c.id, cells: [o.company, c.full_name, c.role, c.email, c.phone] });
     }
   }
   rows.sort((a, b) => a.company.localeCompare(b.company) || a.rank - b.rank);
@@ -86,18 +84,18 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
       const { error } = await supabase.from('contacts').update({ agency_sent_at: now }).in('id', ids.slice(i, i + 200));
       if (error) { markError = error.message; break; }
     }
-    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, ['Company name', 'Contact person', 'Job title', 'Email address', 'Phone number', 'Owner'], rows.map(r => r.cells));
+    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, ['Company name', 'Contact person', 'Job title', 'Email address', 'Phone number'], rows.map(r => r.cells));
     setBusy(false);
     toast(markError ? `Downloaded, but could not mark people as sent: ${markError}` : `Downloaded ${rows.length} people. They are marked as sent and left out of the next export.`);
     onExported(); onClose();
   };
-  const loading = contacts.loading || team.loading;
+  const loading = contacts.loading;
   const withCompany = new Set(rows.map(r => r.company)).size;
 
   return (
     <Dialog title={picked ? 'Export the selected accounts for your agency' : 'Export the pipeline for your agency'} onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel) with the contacts shown on {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}. Columns: <b>Company name, Contact person, Job title, Email address, Phone number, Owner</b>. The agency fills in email and phone.</p>
+        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel) with the contacts shown on {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}. Columns: <b>Company name, Contact person, Job title, Email address, Phone number</b>. The agency fills in email and phone.</p>
         {loading ? <Spinner /> : (
           <p className="rounded-lg bg-brand-50/60 p-2.5 text-xs"><b>{rows.length}</b> people at <b>{withCompany}</b> of {accounts.length} accounts.{alreadySent > 0 && !includeSent ? <> <b>{alreadySent}</b> already sent to the agency are left out.</> : null}</p>
         )}

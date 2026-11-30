@@ -187,7 +187,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported,
       <div className="space-y-4">
         {agency ? (
           <div className="rounded-xl border border-line bg-[#f8fafc] p-4 text-xs text-gray-600">
-            Upload the file your agency sent back (Excel or CSV) with the columns <b>Company name, Contact person, Job title, Email address, Phone number, Owner</b>.
+            Upload the file your agency sent back (Excel or CSV) with the columns <b>Company name, Contact person, Job title, Email address, Phone number</b>.
             Each row is matched to the person already in Contacts by name and company, and their email and phone are added where they are missing.
             Nothing already saved is overwritten. People the agency added are created as new contacts. You see everything before it is saved.
           </div>
