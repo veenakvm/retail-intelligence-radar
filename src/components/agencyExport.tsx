@@ -22,7 +22,7 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
   const download = () => {
     downloadCsv(`contacts-for-agency-${new Date().toISOString().slice(0, 10)}.csv`, HEADER,
       [...rows].sort((a, b) => a.company.localeCompare(b.company) || whoTheyAre(a.role).rank - whoTheyAre(b.role).rank)
-        .map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.linkedin_url ? '' : liSearch(`${c.full_name} ${c.company}`), c.email, c.phone, c.source ? `Saved contact (${c.source})` : 'Saved contact', '', '', c.id]));
+        .map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url || liSearch(`${c.full_name} ${c.company}`), c.email, c.phone]));
     onClose();
   };
 
@@ -34,7 +34,7 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={icpOnly} onChange={e => setIcpOnly(e.target.checked)} /><span>Only buyers, champions and possible fits</span></label>
         <p className="text-xs">{company ? <>Company: <b>{company}</b> · </> : null}<b>{rows.length}</b> people, {withLinkedIn} with a LinkedIn link. People marked “do not contact” are left out.</p>
         <div className="rounded-lg bg-[#f4f7fb] p-3 text-[11px] text-gray-600">
-          <b>When it comes back:</b> ask the agency to keep the <b>Contact ID</b> column (the last one) and fill in Email and Phone. Upload it with <b>Bulk upload</b>: details are added to the same people, and nothing already saved is overwritten.
+          <b>When it comes back:</b> ask the agency to keep the Company and Full name columns as they are and fill in Email and Phone. Upload it with <b>Bulk upload</b>: details are added to the same people, and nothing already saved is overwritten.
           <div className="mt-1">Sharing personal details with an agency makes them your data processor: have a data-processing agreement with them and ask how they source contact details.</div>
         </div>
         <div className="flex justify-end gap-2">
@@ -46,10 +46,10 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
   );
 }
 
-const HEADER = ['Company', 'Full name', 'Title', 'Who they are', 'LinkedIn profile', 'LinkedIn search (if no profile)', 'Email', 'Phone', 'Where we found them', 'Pipeline stage', 'Agency notes', 'Contact ID (keep for re-upload)'];
+const HEADER = ['Company', 'Full name', 'Title', 'Who they are', 'LinkedIn', 'Email', 'Phone'];
 const liSearch = (q: string) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(q)}`;
 const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-type Row = { company: string; rank: number; cells: string[]; oppId: string; news?: { name: string; title: string; linkedin: string; source: string } };
+type Row = { company: string; rank: number; cells: string[]; oppId: string; contactId: string; news?: { name: string; title: string; linkedin: string; source: string } };
 
 /**
  * The pipeline (or the ticked accounts) for an agency: one row per person, saved contacts and people
@@ -79,7 +79,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
       if (c.agency_sent_at && !includeSent) { alreadySent++; continue; }
       if (missingOnly && c.email && c.phone) continue;
       const w = whoTheyAre(c.role);
-      rows.push({ company: o.company, rank: w.rank, oppId: o.id, cells: [o.company, c.full_name, c.role, w.label, c.linkedin_url, c.linkedin_url ? '' : liSearch(`${c.full_name} ${o.company}`), c.email, c.phone, c.source ? `Saved contact (${c.source})` : 'Saved contact', o.stage, '', c.id] });
+      rows.push({ company: o.company, rank: w.rank, oppId: o.id, contactId: c.id, cells: [o.company, c.full_name, c.role, w.label, c.linkedin_url || liSearch(`${c.full_name} ${o.company}`), c.email, c.phone] });
     }
     if (includeNews) {
       for (const s of news.data ?? []) {
@@ -90,8 +90,8 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
           known.add(k);
           const w = whoTheyAre(p.title);
           const where = `Named in the news (${s.publisher || 'article'}, ${formatDate(s.published_at)})`;
-          rows.push({ company: o.company, rank: w.rank, oppId: o.id, news: { name: p.name, title: p.title, linkedin: p.linkedin ?? '', source: where },
-            cells: [o.company, p.name, p.title, w.label, p.linkedin ?? '', p.linkedin ? '' : liSearch(`${p.name} ${o.company}`), '', '', where, o.stage, '', ''] });
+          rows.push({ company: o.company, rank: w.rank, oppId: o.id, contactId: '', news: { name: p.name, title: p.title, linkedin: p.linkedin ?? '', source: where },
+            cells: [o.company, p.name, p.title, w.label, p.linkedin || liSearch(`${p.name} ${o.company}`), '', ''] });
         }
       }
     }
@@ -100,12 +100,12 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
 
   const download = async () => {
     setBusy(true);
-    // People from the news become contacts, so the agency's file comes back with a Contact ID for everyone.
+    // People from the news become contacts, so the agency's returned file matches them by name and company.
     for (const r of rows.filter(x => x.news)) {
       const { data: c } = await supabase.from('contacts').insert({ company: r.company, opportunity_id: r.oppId, full_name: r.news!.name, role: r.news!.title, linkedin_url: r.news!.linkedin, source: r.news!.source }).select('id').single();
-      if (c) r.cells[11] = c.id;
+      if (c) r.contactId = c.id;
     }
-    const ids = rows.map(r => r.cells[11]).filter(Boolean);
+    const ids = rows.map(r => r.contactId).filter(Boolean);
     const now = new Date().toISOString();
     let markError = '';
     for (let i = 0; i < ids.length; i += 200) {
@@ -134,7 +134,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={includeSent} onChange={e => setIncludeSent(e.target.checked)} /><span>Send again people already sent to the agency</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={includeClosed} onChange={e => setIncludeClosed(e.target.checked)} /><span>Include closed opportunities</span></label>
         <div className="rounded-lg bg-[#f4f7fb] p-3 text-[11px] text-gray-600">
-          Everyone in the file is marked <b>sent</b> (shown next to their name in the pipeline), so the next export only has new people.
+          Columns: Company, Full name, Title, Who they are, LinkedIn (profile, or a search link), Email, Phone. Everyone in the file is marked <b>sent</b> (shown next to their name in the pipeline), so the next export only has new people.
           <div className="mt-1"><b>When it comes back:</b> upload it with <b>Contacts › Bulk upload</b>; missing emails and phones are filled in, nothing saved is overwritten.</div>
           <div className="mt-1">Have a data-processing agreement with the agency and ask how they source contact details.</div>
         </div>

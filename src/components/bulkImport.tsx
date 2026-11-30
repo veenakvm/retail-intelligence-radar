@@ -16,7 +16,7 @@ const FIELDS = [
   { key: 'role', label: 'Role', names: ['role', 'title', 'job title', 'designation', 'position'] },
   { key: 'email', label: 'Email', names: ['email', 'email address', 'e-mail', 'work email', 'mail'] },
   { key: 'phone', label: 'Phone', names: ['phone', 'phone number', 'mobile', 'mobile number', 'contact number', 'telephone', 'mobile phone'] },
-  { key: 'linkedin_url', label: 'LinkedIn URL', names: ['linkedin', 'linkedin url', 'linkedin profile', 'person linkedin url'] },
+  { key: 'linkedin_url', label: 'LinkedIn URL', names: ['linkedin', 'linkedin url', 'linkedin profile', 'person linkedin url', 'linkedin profile or search'] },
   { key: 'source', label: 'Source', names: ['source', 'how we found them', 'where we found them', 'lead source'] },
   { key: 'notes', label: 'Notes', names: ['notes', 'note', 'comments', 'remarks'] },
 ] as const;
@@ -109,19 +109,21 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
     const byId = new Map(existing.map(c => [c.id, c]));
     const byLinkedIn = new Map(existing.filter(c => c.linkedin_url).map(c => [cleanLinkedIn(c.linkedin_url).toLowerCase(), c]));
     const byKey = new Map(existing.map(c => [keyOf(c), c]));
+    const nameCo = (x: { full_name: string; company: string }) => `${norm(x.full_name)}|${norm(x.company)}`;
+    const byNameCo = new Map(existing.map(c => [nameCo(c), c]));
     const seen = new Set<string>();
     return table.slice(1).map((r, i) => {
       const rawName = get(r, 'full_name');
       const full = (/^\(?to find\)?$/i.test(rawName) ? '' : rawName) || [get(r, 'first_name'), get(r, 'last_name')].filter(Boolean).join(' ');
       const draft: Draft = {
         company: get(r, 'company'), full_name: full, role: get(r, 'role'), email: get(r, 'email').toLowerCase(),
-        phone: get(r, 'phone'), linkedin_url: get(r, 'linkedin_url'), source: get(r, 'source'), notes: get(r, 'notes'),
+        phone: get(r, 'phone'), linkedin_url: /linkedin\.com\/(in|pub)\//i.test(get(r, 'linkedin_url')) ? get(r, 'linkedin_url') : '', source: get(r, 'source'), notes: get(r, 'notes'),
       };
       const row = i + 2;
       if (draft.email.endsWith('@example.com')) return { row, draft, status: 'example' as const };
-      // A person already in Contacts (by Contact ID, LinkedIn link, email, or name at company): fill in what is missing.
+      // A person already in Contacts (by Contact ID, LinkedIn link, email, or name at the same company): fill in what is missing.
       const id = get(r, 'contact_id');
-      const match = (id && byId.get(id)) || (draft.linkedin_url && byLinkedIn.get(cleanLinkedIn(draft.linkedin_url).toLowerCase())) || byKey.get(keyOf(draft));
+      const match = (id && byId.get(id)) || (draft.linkedin_url && byLinkedIn.get(cleanLinkedIn(draft.linkedin_url).toLowerCase())) || byKey.get(keyOf(draft)) || (draft.full_name && draft.company ? byNameCo.get(nameCo(draft)) : undefined);
       if (match) {
         const patch: Patch = {};
         if (draft.email && !match.email && /^\S+@\S+\.\S+$/.test(draft.email)) patch.email = draft.email;
