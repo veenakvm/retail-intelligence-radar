@@ -104,6 +104,7 @@ async function main() {
     const toClassify = (pending ?? []).filter(a => !noise.includes(a));
     let hasReasonColumns = true;
     let hasPeopleColumn = true;
+    let peopleFound = 0;
     let results: Awaited<ReturnType<typeof classifyAll>>['results'] = new Map();
     let classifyErrors: string[] = [];
     try {
@@ -118,6 +119,7 @@ async function main() {
       const { index: _index, score_reason, score_improvement, people, ...fields } = c;
       const reasons = hasReasonColumns ? { score_reason: score_reason || null, score_improvement: score_improvement || null } : {};
       const named = (people ?? []).filter(p => p.name.trim().split(/\s+/).length >= 2).map(p => ({ name: p.name.trim(), title: p.title.trim() }));
+      if (hasPeopleColumn) peopleFound += named.length;
       const update = async () => db.from('signals').update({
         ...fields,
         ...reasons,
@@ -149,6 +151,7 @@ async function main() {
       if (error) errors.push('update: ' + error.message); else classified++;
     }
     console.log(`Classified: ${classified} of ${pending?.length ?? 0}`);
+    console.log(`People named in the news: ${peopleFound}`);
   }
 
   // A re-scoring run with no sources selected collects nothing on purpose.
