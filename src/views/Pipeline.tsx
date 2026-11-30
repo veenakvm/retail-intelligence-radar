@@ -11,6 +11,7 @@ import { OutreachDialog } from '../components/outreach';
 import { FindContactsDialog } from '../components/apollo';
 import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/workflows';
 import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
+import { PipelineAgencyExportDialog } from '../components/agencyExport';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -38,6 +39,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [me, setMe] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [agency, setAgency] = useState(false);
 
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setMe(data.user?.id ?? null)); }, []);
   useEffect(() => { try { localStorage.setItem('pipelineLayout', layout); } catch { /* private mode */ } }, [layout]);
@@ -83,6 +85,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         sub="Shared with the whole team. Drag cards between stages; click a card to see its details, contacts and history."
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>
+          <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> Export for agency</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
@@ -207,6 +210,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           onUpdate={(patch, msg) => update(open.id, patch, msg)}
           onCloseRequested={() => setClosingId(open.id)} />
       )}
+      {agency && <PipelineAgencyExportDialog opps={data ?? []} onClose={() => setAgency(false)} />}
       {closing && <CloseDialog opp={closing} onClose={() => setClosingId(null)} onDone={reload} />}
     </>
   );
