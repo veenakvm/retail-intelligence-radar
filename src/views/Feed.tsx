@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, ExternalLink, Plus, Search, Send } from 'lucide-react';
+import { Check, Download, ExternalLink, ListChecks, Plus, Search, Send, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { useQuery, createOpportunityFromSignal } from '../lib/data';
+import { useQuery, useTeam, createOpportunityFromSignal } from '../lib/data';
 import { downloadCsv, formatDate } from '../lib/format';
 import { SECTORS, SIGNAL_TYPES, SOURCE_LABELS, type Signal } from '../lib/types';
 import { ServiceLineChip } from '../components/serviceLine';
@@ -25,8 +25,32 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
   const [showAll, setShowAll] = useState(false);
   const [page, setPage] = useState(0);
   const [outreachFor, setOutreachFor] = useState<Signal | null>(null);
+  const team = useTeam();
+
+  // Articles each person ticks are remembered for them in this browser.
+  const [uid, setUid] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [onlySelected, setOnlySelected] = useState(false);
+  useEffect(() => { supabase.auth.getUser().then(({ data: u }) => setUid(u.user?.id ?? null)); }, []);
+  useEffect(() => {
+    if (!uid) return;
+    try { const v = JSON.parse(localStorage.getItem(`feedSelected:${uid}`) || '[]'); if (Array.isArray(v)) setSelected(new Set(v as string[])); } catch { /* ignore */ }
+  }, [uid]);
+  const saveSelected = (next: Set<string>) => {
+    setSelected(next);
+    if (!next.size) setOnlySelected(false);
+    try { if (uid) localStorage.setItem(`feedSelected:${uid}`, JSON.stringify([...next])); } catch { /* private mode */ }
+  };
+  const toggle = (id: string) => { const n = new Set(selected); if (n.has(id)) n.delete(id); else n.add(id); saveSelected(n); };
+
+  // Accounts already in the pipeline: their "Pipeline" button is greyed out for everyone.
+  const opps = useQuery<{ id: string; company: string; signal_id: string | null; owner_id: string | null }[]>(() =>
+    supabase.from('opportunities').select('id, company, signal_id, owner_id').neq('stage', 'Closed'), []);
+  const inPipeline = (s: Signal) => (opps.data ?? []).find(o => o.signal_id === s.id || (!!s.company && o.company.toLowerCase() === s.company.toLowerCase()));
+  const ownerName = (id: string | null) => { const m = team.data?.find(t => t.user_id === id); return m ? m.full_name || m.email.split('@')[0] : 'unassigned'; };
 
   const { data, error, loading } = useQuery<Signal[]>(() => {
+    if (onlySelected && selected.size) return supabase.from('signals').select('*').in('id', [...selected]).order('published_at', { ascending: false, nullsFirst: false });
     let query = supabase.from('signals').select('*');
     if (!showAll) query = query.eq('relevant', true);
     if (country) query = query.eq('country', country);
@@ -37,20 +61,37 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
     if (days !== 'all') query = query.gte('published_at', new Date(Date.now() - Number(days) * 86400000).toISOString());
     if (search) query = query.textSearch('search', search, { type: 'websearch', config: 'english' });
     return query.order('published_at', { ascending: false, nullsFirst: false }).range(page * PAGE, page * PAGE + PAGE);
-  }, [search, country, sector, kind, line, days, minFit, showAll, page]);
+  }, [search, country, sector, kind, line, days, minFit, showAll, page, onlySelected, onlySelected ? selected.size : 0]);
 
-  const rows = (data ?? []).slice(0, PAGE);
+  const rows = onlySelected ? (data ?? []) : (data ?? []).slice(0, PAGE);
   const hasMore = (data ?? []).length > PAGE;
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
 
   const addToPipeline = async (s: Signal) => {
     const r = await createOpportunityFromSignal(s);
     toast(r.error ? 'Could not add: ' + r.error : r.created ? `Added ${s.company || 'signal'} to pipeline` : `${s.company} is already in the pipeline`);
+    opps.reload();
+  };
+  const addSelected = async () => {
+    const { data: picked } = await supabase.from('signals').select('*').in('id', [...selected]);
+    let added = 0, already = 0;
+    for (const s of (picked ?? []) as Signal[]) {
+      if (!s.relevant || inPipeline(s)) { already++; continue; }
+      const r = await createOpportunityFromSignal(s);
+      if (r.created) added++; else already++;
+    }
+    opps.reload();
+    toast(`${added} added to the pipeline${already ? `, ${already} already there or not relevant` : ''}`);
   };
 
-  const exportCsv = () => downloadCsv(`retail-signals-${new Date().toISOString().slice(0, 10)}.csv`,
+  const exportSelected = async () => {
+    const { data: picked } = await supabase.from('signals').select('*').in('id', [...selected]);
+    exportRows((picked ?? []) as Signal[], 'selected-signals');
+  };
+  const exportCsv = () => exportRows(rows, 'retail-signals');
+  const exportRows = (list: Signal[], name: string) => downloadCsv(`${name}-${new Date().toISOString().slice(0, 10)}.csv`,
     ['Published', 'Company', 'Market', 'Sector', 'Signal', 'Headline', 'Summary', 'Implication (AI)', 'Fit area (AI)', 'Fit score', 'Why this score (AI)', 'To improve the score (AI)', 'Investor', 'Amount', 'Currency', 'Publisher', 'Source', 'URL'],
-    rows.map(s => [s.published_at?.slice(0, 10), s.company, s.country, s.sector, s.signal_type, s.title, s.summary, s.business_implication, s.fit_area, s.fit_score, s.score_reason, s.score_improvement, s.investor, s.amount, s.currency, s.publisher, SOURCE_LABELS[s.source_type], s.url]));
+    list.map(s => [s.published_at?.slice(0, 10), s.company, s.country, s.sector, s.signal_type, s.title, s.summary, s.business_implication, s.fit_area, s.fit_score, s.score_reason, s.score_improvement, s.investor, s.amount, s.currency, s.publisher, SOURCE_LABELS[s.source_type], s.url]));
 
   return (
     <>
@@ -89,11 +130,25 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
         </form>
       </div>
 
+      {selected.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-2.5 text-xs">
+          <ListChecks className="h-4 w-4 text-brand-600" /><b>{selected.size} selected</b>
+          <button className={onlySelected ? 'btn-primary' : 'btn'} onClick={() => { setOnlySelected(v => !v); setPage(0); }}>{onlySelected ? 'Showing selected only' : 'Show only selected'}</button>
+          <button className="btn" onClick={addSelected}><Plus className="h-3.5 w-3.5" /> Add selected to pipeline</button>
+          <button className="btn" onClick={exportSelected}><Download className="h-3.5 w-3.5" /> Export selected</button>
+          <button className="btn ml-auto" onClick={() => saveSelected(new Set())}><X className="h-3.5 w-3.5" /> Clear selection</button>
+        </div>
+      )}
       {error && <ErrorNote message={error} />}
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[900px]">
           <thead>
             <tr>
+              <th className="th w-8">
+                <input type="checkbox" className="accent-brand-500" aria-label="Select all on this page"
+                  checked={rows.length > 0 && rows.every(s => selected.has(s.id))}
+                  onChange={e => { const n = new Set(selected); rows.forEach(s => (e.target.checked ? n.add(s.id) : n.delete(s.id))); saveSelected(n); }} />
+              </th>
               <th className="th">Company / development</th>
               <th className="th">Market / sector</th>
               <th className="th">Signal</th>
@@ -104,11 +159,12 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6}><Spinner /></td></tr>
+              <tr><td colSpan={7}><Spinner /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6}><Empty>No matching signals.</Empty></td></tr>
+              <tr><td colSpan={7}><Empty>{onlySelected ? 'None of your selected articles are left.' : 'No matching signals.'}</Empty></td></tr>
             ) : rows.map(s => (
-              <tr key={s.id} className={s.relevant === false ? 'opacity-60' : ''}>
+              <tr key={s.id} className={`${s.relevant === false ? 'opacity-60' : ''} ${selected.has(s.id) ? 'bg-brand-50/40' : ''}`}>
+                <td className="td"><input type="checkbox" className="accent-brand-500" checked={selected.has(s.id)} onChange={() => toggle(s.id)} aria-label={`Select ${s.company || s.title}`} /></td>
                 <td className="td max-w-[340px]">
                   {s.company && <div className="font-bold">{s.company}</div>}
                   <a href={s.url} target="_blank" rel="noreferrer" className="hover:text-brand-600">
@@ -131,7 +187,9 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
                 <td className="td">
                   {s.relevant && (
                     <div className="flex flex-col gap-1.5">
-                      <button className="btn whitespace-nowrap" onClick={() => addToPipeline(s)}><Plus className="h-3.5 w-3.5" /> Pipeline</button>
+                      {(() => { const o = inPipeline(s); return o
+                        ? <button className="btn cursor-not-allowed whitespace-nowrap bg-gray-100 text-gray-400" disabled title={`Already in the pipeline (owner: ${ownerName(o.owner_id)})`}><Check className="h-3.5 w-3.5" /> In pipeline</button>
+                        : <button className="btn whitespace-nowrap" onClick={() => addToPipeline(s)}><Plus className="h-3.5 w-3.5" /> Pipeline</button>; })()}
                       <button className="btn whitespace-nowrap" onClick={() => setOutreachFor(s)}><Send className="h-3.5 w-3.5" /> Outreach</button>
                     </div>
                   )}
@@ -142,10 +200,10 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
         </table>
       </div>
       <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-        <span>Page {page + 1}</span>
+        <span>{onlySelected ? `${rows.length} selected articles` : `Page ${page + 1}`}</span>
         <div className="flex gap-2">
           <button className="btn" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
-          <button className="btn" disabled={!hasMore} onClick={() => setPage(p => p + 1)}>Next</button>
+          <button className="btn" disabled={!hasMore || onlySelected} onClick={() => setPage(p => p + 1)}>Next</button>
         </div>
       </div>
       {outreachFor && (

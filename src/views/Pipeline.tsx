@@ -12,6 +12,7 @@ import { FindContactsDialog } from '../components/apollo';
 import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/workflows';
 import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 import { PipelineAgencyExportDialog } from '../components/agencyExport';
+import { whoTheyAre } from '../lib/icp';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -26,7 +27,8 @@ const STAGE_ACCENT: Record<string, string> = {
   Closed: 'bg-gray-300',
 };
 
-type OppWithCount = Opportunity & { contacts?: { count: number }[] };
+type ContactLite = { full_name: string; role: string; linkedin_url: string; do_not_contact?: boolean };
+type OppWithCount = Opportunity & { contacts?: ContactLite[] };
 
 export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
@@ -47,11 +49,11 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
   const { data, error, loading, reload } = useQuery<OppWithCount[]>(async () => {
     const full = await supabase.from('opportunities')
-      .select('*, signal:signals(url, title), contacts:contacts!contacts_opportunity_id_fkey(count), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)')
+      .select('*, signal:signals(url, title), contacts:contacts!contacts_opportunity_id_fkey(full_name, role, linkedin_url, do_not_contact), poc:contacts!opportunities_primary_contact_id_fkey(full_name, role, phone, email)')
       .order('updated_at', { ascending: false });
     if (!full.error) return full;
     // Before migration 003 there is no point-of-contact column.
-    return supabase.from('opportunities').select('*, signal:signals(url, title), contacts(count)').order('updated_at', { ascending: false });
+    return supabase.from('opportunities').select('*, signal:signals(url, title), contacts(full_name, role, linkedin_url)').order('updated_at', { ascending: false });
   }, []);
 
   const rows = useMemo(() => (data ?? []).filter(o =>
@@ -73,11 +75,11 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
   const exportCsv = () => downloadCsv(`opportunity-pipeline-${new Date().toISOString().slice(0, 10)}.csv`,
     ['Company', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'Source', 'Updated'],
-    rows.map(o => [o.company, o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, o.contacts?.[0]?.count ?? 0, o.signal?.url, o.updated_at.slice(0, 10)]));
+    rows.map(o => [o.company, o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
 
   const open = rows.find(o => o.id === openId) ?? (data ?? []).find(o => o.id === openId);
   const closing = (data ?? []).find(o => o.id === closingId);
-  const contactCount = (o: OppWithCount) => o.contacts?.[0]?.count ?? 0;
+  const contactCount = (o: OppWithCount) => o.contacts?.length ?? 0;
 
   return (
     <>
@@ -150,6 +152,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                         {o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
                         {o.next_action && <p className="mt-2 line-clamp-2 text-[11px] text-gray-500"><span className="font-semibold text-gray-600">Next:</span> {o.next_action}</p>}
                         {o.poc && <PocLine poc={o.poc} />}
+                        <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} max={2} onMore={() => setOpenId(o.id)} />
                         <div className="mt-2 flex items-center gap-2 text-[10px] text-gray-500">
                           <span className="flex items-center gap-1"><Users className="h-3 w-3" /> {contactCount(o)}</span>
                           <span className="truncate">{memberName(o.owner_id) || 'Unassigned'}</span>
@@ -181,10 +184,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   </td>
                   <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
                   <td className="td min-w-[170px]">
-                    {o.poc ? <PocLine poc={o.poc} /> : <span className="text-gray-400">—</span>}
-                    <button className="mt-1 flex items-center gap-1 text-[11px] text-brand-600 hover:underline" onClick={() => setOpenId(o.id)}>
-                      <Users className="h-3 w-3" />{contactCount(o)} contact{contactCount(o) === 1 ? '' : 's'}
-                    </button>
+                    {o.poc && <PocLine poc={o.poc} />}
+                    <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} onMore={() => setOpenId(o.id)} />
                   </td>
                   <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} /></td>
                   <td className="td"><StageSelect value={o.stage} onChange={v => update(o.id, { stage: v }, 'Stage updated')} /></td>
@@ -213,6 +214,24 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
       {agency && <PipelineAgencyExportDialog opps={data ?? []} onClose={() => setAgency(false)} />}
       {closing && <CloseDialog opp={closing} onClose={() => setClosingId(null)} onDone={reload} />}
     </>
+  );
+}
+
+/** The people saved on an opportunity, most important first, by name and what they are to us. */
+function PeopleList({ people, skip, max = 3, onMore }: { people: ContactLite[]; skip?: string; max?: number; onMore: () => void }) {
+  const list = people.filter(c => !c.do_not_contact && c.full_name !== skip).sort((a, b) => whoTheyAre(a.role).rank - whoTheyAre(b.role).rank);
+  if (!list.length) return skip ? null : <span className="text-[11px] text-gray-400">No one yet</span>;
+  return (
+    <ul className="mt-1 space-y-0.5 text-[11px]">
+      {list.slice(0, max).map(c => (
+        <li key={c.full_name} className="leading-snug">
+          <span className="font-semibold text-gray-800">{c.full_name}</span>
+          {c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="ml-1 font-semibold text-[#0a66c2] hover:underline" aria-label={`${c.full_name} on LinkedIn`}>in</a>}
+          <span className="block text-gray-500">{c.role ? `${c.role} · ` : ''}{whoTheyAre(c.role).label}</span>
+        </li>
+      ))}
+      {list.length > max && <li><button className="text-brand-600 hover:underline" onClick={e => { e.stopPropagation(); onMore(); }}>+{list.length - max} more</button></li>}
+    </ul>
   );
 }
 
@@ -287,7 +306,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
   const tabs = [
     { id: 'details' as const, label: 'Details' },
     { id: 'brief' as const, label: 'Brief' },
-    { id: 'contacts' as const, label: `Contacts (${contacts.data?.length ?? opp.contacts?.[0]?.count ?? 0})` },
+    { id: 'contacts' as const, label: `Contacts (${contacts.data?.length ?? opp.contacts?.length ?? 0})` },
     { id: 'calls' as const, label: 'Call notes' },
     { id: 'proposal' as const, label: 'Proposal' },
     { id: 'history' as const, label: 'History' },
@@ -446,6 +465,8 @@ export function AddOpportunityDialog({ onClose, onSaved }: { onClose: () => void
     if ((poc.phone || poc.email || poc.role) && !poc.full_name.trim()) return setErr('Add the contact\'s name, or clear the contact fields.');
     setSaving(true);
     const company = f.company.trim();
+    const { data: dup } = await supabase.from('opportunities').select('id, owner_id').ilike('company', company.replace(/[%_\\]/g, '')).neq('stage', 'Closed').limit(1);
+    if (dup?.length) { setSaving(false); return setErr(`${company} is already in the pipeline. Open it there instead of adding it again.`); }
     const { data, error } = await supabase.from('opportunities').insert({ ...f, company }).select('id').single();
     if (error) { setSaving(false); return setErr(error.message); }
     if (poc.full_name.trim()) {
