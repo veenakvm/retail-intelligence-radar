@@ -13,6 +13,18 @@ const MARK = 'ICP people web search v2';
 const OLD_MARK = 'ICP people web search';
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const today = new Date().toISOString().slice(0, 10);
+/** Same person written slightly differently (e.g. "Lisamadhukar" / "Lisa Mukhedkar"). */
+function lev(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+const samePerson = (x: string, y: string) => {
+  const a = norm(x).replace(/ /g, ''), b = norm(y).replace(/ /g, '');
+  return a === b || (Math.min(a.length, b.length) >= 6 && lev(a, b) <= Math.max(2, Math.floor(Math.min(a.length, b.length) / 5)));
+};
 
 const ROLES = `1. Decision maker: CTO, CIO, Chief Digital Officer, Chief Engineering Officer, Chief Product and Technology Officer; in India also Co-founder & CTO or President – Technology.
 2. Engineering buyer: SVP / VP / Head / Director of Engineering, Software Engineering or Platform Engineering.
@@ -71,7 +83,8 @@ async function work(o: (typeof todo)[number]) {
     const { data: existing } = await db.from('contacts').select('full_name, linkedin_url').or(`opportunity_id.eq.${o.id},company.ilike."${o.company.replace(/["\\]/g, '')}"`);
     const names = new Set((existing ?? []).map(c => norm(c.full_name)));
     const links = new Set((existing ?? []).map(c => (c.linkedin_url || '').toLowerCase()).filter(Boolean));
-    const fresh = found.filter(p => !names.has(norm(p.name)) && !(p.url && links.has(p.url.toLowerCase())));
+    const known = (existing ?? []).map(c => c.full_name);
+    const fresh = found.filter(p => !names.has(norm(p.name)) && !known.some(k => samePerson(k, p.name)) && !(p.url && links.has(p.url.toLowerCase())));
     if (fresh.length) {
       const { error: e } = await db.from('contacts').insert(fresh.map(p => ({
         company: o.company, opportunity_id: o.id, full_name: p.name, role: p.title, linkedin_url: p.url,
