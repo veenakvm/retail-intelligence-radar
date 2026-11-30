@@ -3,13 +3,14 @@
 // on the opportunity with their LinkedIn link, marked "found by web search: check". LinkedIn is never read.
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
-import { icpMatch } from '../src/lib/icp.ts';
+import { icpMatch, whoTheyAre } from '../src/lib/icp.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
 const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const LIMIT = Number(process.env.ACCOUNT_LIMIT || 80);
-const MARK = 'ICP people web search';
+const MARK = 'ICP people web search v2';
+const OLD_MARK = 'ICP people web search';
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const today = new Date().toISOString().slice(0, 10);
 
@@ -18,46 +19,44 @@ const ROLES = `1. Decision maker: CTO, CIO, Chief Digital Officer, Chief Enginee
 3. QA buyer: VP / Head / Director of Quality Engineering, QA, Testing or Test Automation; Head of Testing CoE.
 4. Champion: QA Manager, Test Automation Manager, Quality Engineering Manager, QA or Test Architect, SDET Lead, Engineering Productivity leader.`;
 
-interface Person { name: string; title: string; url: string; confidence: string }
+interface Person { name: string; title: string; url: string; source: string; confidence: string }
 
 async function search(company: string, hint: string): Promise<Person[]> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content:
-    `Find the people at ${company} (${hint}) who would decide on, buy or champion test automation and quality engineering, by searching linkedin.com.\n` +
-    `Look for these roles, most important first:\n${ROLES}\n` +
-    `Rules: only people whose LinkedIn profile shows they CURRENTLY work at ${company} (not a different company with a similar name); copy the name and title as shown; ` +
-    `leave out IT infrastructure, security, data, sales, marketing, finance, HR and operations roles, and CEOs or founders unless they are the CTO. ` +
-    `Never guess a name or a link. At most 6 people. If you find none, return an empty list.\n` +
-    `End your reply with one line of JSON and nothing after it: {"people": [{"name": "...", "title": "...", "url": "https://www.linkedin.com/in/...", "confidence": "high" | "medium"}]}` }];
+    `List the people at ${company} (${hint}) who would decide on, buy or champion software test automation and quality engineering.\n` +
+    `Search the web: the company's own website (leadership, management, about us, team pages), annual reports, press releases, news interviews, conference speaker pages, and LinkedIn.\n` +
+    `Roles to look for, most important first:\n${ROLES}\n` +
+    `If the company has no technology or engineering leader you can find (common at small retailers), also give its founder, CEO, managing director or head of IT, so the sales team has someone to ask for an introduction.\n` +
+    `Rules: only people who work at ${company} now, as far as the sources show (not a different company with a similar name); copy names and titles as written; ` +
+    `leave out sales, marketing, finance, HR, legal and store-operations roles; never guess or invent a name. ` +
+    `For each person give "linkedin" (their LinkedIn profile link if you saw one, else "") and "source" (the page where you found them). At most 8 people.\n` +
+    `End your reply with one line of JSON and nothing after it: {"people": [{"name": "...", "title": "...", "linkedin": "", "source": "https://...", "confidence": "high" | "medium"}]}` }];
   for (let turn = 0; turn < 4; turn++) {
     const res = await client.beta.messages.create({
-      model: MODEL, max_tokens: 4000,
+      model: MODEL, max_tokens: 5000,
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
       output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, allowed_domains: ['linkedin.com'] }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
       messages,
     });
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
-    if (process.env.DEBUG) {
-      const searches = res.content.filter(b => b.type === 'server_tool_use').map(b => JSON.stringify((b as { input: unknown }).input));
-      const results = res.content.filter(b => b.type === 'web_search_tool_result').map(b => { const c = (b as { content: unknown }).content; return Array.isArray(c) ? `${c.length} results: ${c.slice(0, 3).map((r: { url?: string }) => r.url).join(' ')}` : JSON.stringify(c); });
-      console.log(`  [debug ${company}] stop=${res.stop_reason} searches=${searches.join(' | ')}\n  results=${results.join(' || ')}\n  tail=${text.slice(-600).replace(/\n/g, ' ')}`);
-    }
+    if (process.env.DEBUG) console.log(`  [debug ${company}] ${text.slice(-500).replace(/\n/g, ' ')}`);
     const at = text.search(/\{\s*"people"/);
     if (at < 0) return [];
     try {
-      const j = JSON.parse(text.slice(at).replace(/```\s*$/, '').trim()) as { people?: Person[] };
-      return (j.people ?? []).filter(p =>
-        p.name?.trim().split(/\s+/).length >= 2 &&
-        /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(p.url ?? '') &&
-        ['high', 'medium'].includes(p.confidence) &&
-        icpMatch(p.title).fit !== 'not')
-        .map(p => ({ ...p, name: p.name.trim(), title: (p.title ?? '').trim(), url: p.url.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin') }));
+      const j = JSON.parse(text.slice(at).replace(/```\s*$/, '').trim()) as { people?: { name: string; title: string; linkedin?: string; source?: string; confidence: string }[] };
+      return (j.people ?? [])
+        .filter(p => p.name?.trim().split(/\s+/).length >= 2 && ['high', 'medium'].includes(p.confidence) && /^https?:\/\//.test(p.source ?? ''))
+        .filter(p => icpMatch(p.title).fit !== 'not' || whoTheyAre(p.title).label.startsWith('Leadership') || /\b(head|director|vp|chief)\b.*\b(it|information technology)\b/i.test(p.title))
+        .map(p => {
+          const li = /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(p.linkedin ?? '') ? p.linkedin!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin') : '';
+          return { name: p.name.trim(), title: (p.title ?? '').trim(), url: li, source: p.source!, confidence: p.confidence };
+        });
     } catch { return []; }
   }
   return [];
 }
-
 const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage').neq('stage', 'Closed').order('updated_at', { ascending: false });
 if (error) throw new Error(error.message);
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -72,17 +71,17 @@ async function work(o: (typeof todo)[number]) {
     const { data: existing } = await db.from('contacts').select('full_name, linkedin_url').or(`opportunity_id.eq.${o.id},company.ilike."${o.company.replace(/["\\]/g, '')}"`);
     const names = new Set((existing ?? []).map(c => norm(c.full_name)));
     const links = new Set((existing ?? []).map(c => (c.linkedin_url || '').toLowerCase()).filter(Boolean));
-    const fresh = found.filter(p => !names.has(norm(p.name)) && !links.has(p.url.toLowerCase()));
+    const fresh = found.filter(p => !names.has(norm(p.name)) && !(p.url && links.has(p.url.toLowerCase())));
     if (fresh.length) {
       const { error: e } = await db.from('contacts').insert(fresh.map(p => ({
         company: o.company, opportunity_id: o.id, full_name: p.name, role: p.title, linkedin_url: p.url,
-        source: `Found by web search (LinkedIn), ${today}`,
-        notes: `Found by web search (${p.confidence} confidence): check the profile is the right person and still in the role. Email and phone not yet found.`,
+        source: `Found by web search, ${today}`,
+        notes: `Found by web search (${p.confidence} confidence) on ${p.source}. Check they are still in the role. Email and phone not yet found.`,
       })));
       if (e) throw new Error(e.message);
       added += fresh.length; accountsWithPeople++;
     }
-    const kept = (o.notes ?? '').split('\n').filter((l: string) => !l.startsWith(MARK)).join('\n');
+    const kept = (o.notes ?? '').split('\n').filter((l: string) => !l.startsWith(OLD_MARK)).join('\n');
     await db.from('opportunities').update({ notes: `${kept ? kept + '\n' : ''}${MARK} ${today}: ${fresh.length} added.` }).eq('id', o.id);
     console.log(`${fresh.length ? '✓' : '–'} ${o.company}: ${fresh.map(p => `${p.name} (${p.title})`).join('; ') || 'no confident matches'}`);
   } catch (e) {
