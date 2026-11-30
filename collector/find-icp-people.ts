@@ -33,7 +33,7 @@ async function search(company: string, hint: string): Promise<Person[]> {
       model: MODEL, max_tokens: 4000,
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
       output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5, allowed_domains: ['linkedin.com'] }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, allowed_domains: ['linkedin.com'] }],
       messages,
     });
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
