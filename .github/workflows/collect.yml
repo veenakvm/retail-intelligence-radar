@@ -40,3 +40,14 @@ jobs:
           AUTO_PIPELINE_MIN_FIT: ${{ vars.AUTO_PIPELINE_MIN_FIT }}
           SOURCES: ${{ inputs.sources }}
           RESCORE: ${{ inputs.rescore }}
+      # New pipeline accounts: find the key people (decision maker, engineering and QA buyers, champions) by web search.
+      - name: Find key people at new pipeline accounts
+        if: ${{ !inputs.rescore }}
+        continue-on-error: true
+        run: npx tsx collector/find-icp-people.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          ACCOUNT_LIMIT: '15'
