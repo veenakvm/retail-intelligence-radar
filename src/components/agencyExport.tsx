@@ -61,7 +61,7 @@ export function PipelineAgencyExportDialog({ opps, onClose }: { opps: Opportunit
   const [missingOnly, setMissingOnly] = useState(false);
   const [rolesToFind, setRolesToFind] = useState(false);
   const contacts = useQuery<Contact[]>(() => supabase.from('contacts').select('*').limit(5000), []);
-  const news = useQuery<{ company: string | null; people: { name: string; title: string }[] | null; publisher: string; published_at: string | null }[]>(() =>
+  const news = useQuery<{ company: string | null; people: { name: string; title: string; linkedin?: string }[] | null; publisher: string; published_at: string | null }[]>(() =>
     supabase.from('signals').select('company, people, publisher, published_at').not('people', 'is', null).not('company', 'is', null)
       .order('published_at', { ascending: false, nullsFirst: false }).limit(5000), []);
 
@@ -84,7 +84,7 @@ export function PipelineAgencyExportDialog({ opps, onClose }: { opps: Opportunit
           if (!k || known.has(k)) continue;
           known.add(k);
           const w = whoTheyAre(p.title);
-          rows.push({ company: o.company, rank: w.rank, cells: [o.company, p.name, p.title, w.label, '', liSearch(`${p.name} ${o.company}`), '', '', `Named in the news (${s.publisher || 'article'}, ${formatDate(s.published_at)})`, o.stage, '', ''] });
+          rows.push({ company: o.company, rank: w.rank, cells: [o.company, p.name, p.title, w.label, p.linkedin ?? '', p.linkedin ? '' : liSearch(`${p.name} ${o.company}`), '', '', `Named in the news (${s.publisher || 'article'}, ${formatDate(s.published_at)})${p.linkedin ? '; LinkedIn link found by web search, check it' : ''}`, o.stage, '', ''] });
         }
       }
     }

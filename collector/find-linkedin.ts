@@ -1,0 +1,92 @@
+// Finds the public LinkedIn profile link for people at pipeline accounts, using a web search limited to
+// linkedin.com (LinkedIn itself is never read). Saved contacts get the link on their contact record;
+// people named in the news get it stored next to their name. Every link is a suggestion to check.
+import Anthropic from '@anthropic-ai/sdk';
+import { createClient } from '@supabase/supabase-js';
+
+const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+const client = new Anthropic();
+const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+interface Target { name: string; title: string; company: string; save: (url: string) => Promise<void>; skip: () => Promise<void> }
+
+/** One person: search, then a single JSON line back. Returns a profile link or ''. */
+async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content:
+    `Find the LinkedIn profile of ${t.name}${t.title ? `, ${t.title}` : ''}, at ${t.company}. Search linkedin.com for their name with the company.\n` +
+    `Only accept a profile whose name matches and whose headline or experience shows ${t.company} (current or recent). ` +
+    `If several people match and you cannot tell which, or none match, answer none.\n` +
+    `End your reply with one line of JSON and nothing after it: {"url": "https://www.linkedin.com/in/...", "confidence": "high" | "medium" | "none"}` }];
+  for (let turn = 0; turn < 3; turn++) {
+    const res = await client.beta.messages.create({
+      model: MODEL, max_tokens: 2000,
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      output_config: { effort: 'low' },
+      tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 2, allowed_domains: ['linkedin.com'] }],
+      messages,
+    });
+    if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
+    const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
+    const m = text.match(/\{[^{}]*"url"[^{}]*\}\s*$/);
+    if (!m) return { url: '', confidence: 'none' };
+    try {
+      const j = JSON.parse(m[0]) as { url?: string; confidence?: string };
+      const ok = /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(j.url ?? '') && ['high', 'medium'].includes(j.confidence ?? '');
+      return ok ? { url: j.url!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin'), confidence: j.confidence! } : { url: '', confidence: 'none' };
+    } catch { return { url: '', confidence: 'none' }; }
+  }
+  return { url: '', confidence: 'none' };
+}
+
+// Pipeline accounts (open opportunities).
+const { data: opps, error: oe } = await db.from('opportunities').select('id, company, stage').neq('stage', 'Closed');
+if (oe) throw new Error(oe.message);
+const companies = new Map(opps.map(o => [o.company.toLowerCase(), o.company]));
+const targets: Target[] = [];
+
+// 1. Saved contacts without a LinkedIn link (skip ones already looked up).
+const { data: contacts } = await db.from('contacts').select('id, full_name, role, company, linkedin_url, notes, do_not_contact').eq('linkedin_url', '').limit(5000);
+for (const c of contacts ?? []) {
+  if (c.do_not_contact || !companies.has(c.company.toLowerCase()) || /LinkedIn search: none found/.test(c.notes)) continue;
+  targets.push({ name: c.full_name, title: c.role, company: c.company,
+    save: async url => { await db.from('contacts').update({ linkedin_url: url, notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn link found by web search: check it is the right person.` }).eq('id', c.id); },
+    skip: async () => { await db.from('contacts').update({ notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn search: none found.` }).eq('id', c.id); } });
+}
+
+// 2. People named in the news at those accounts (stored on the article).
+const { data: signals } = await db.from('signals').select('id, company, people').not('people', 'is', null).not('company', 'is', null).limit(5000);
+const seen = new Set(targets.map(t => norm(t.name) + '|' + t.company.toLowerCase()));
+for (const s of signals ?? []) {
+  const company = companies.get((s.company ?? '').toLowerCase());
+  if (!company) continue;
+  const people = (s.people ?? []) as { name: string; title: string; linkedin?: string; linkedin_checked?: boolean }[];
+  people.forEach((p, i) => {
+    const k = norm(p.name) + '|' + company.toLowerCase();
+    if (p.linkedin_checked || seen.has(k)) return;
+    seen.add(k);
+    const write = async (patch: { linkedin?: string; linkedin_checked: boolean }) => {
+      const { data: fresh } = await db.from('signals').select('people').eq('id', s.id).single();
+      const list = ((fresh?.people ?? []) as typeof people).map((q, j) => (j === i ? { ...q, ...patch } : q));
+      await db.from('signals').update({ people: list }).eq('id', s.id);
+    };
+    targets.push({ name: p.name, title: p.title, company, save: url => write({ linkedin: url, linkedin_checked: true }), skip: () => write({ linkedin_checked: true }) });
+  });
+}
+
+console.log(`People without a LinkedIn link at ${opps.length} pipeline accounts: ${targets.length} (looking up ${Math.min(LIMIT, targets.length)})`);
+let found = 0, none = 0, failed = 0;
+for (const t of targets.slice(0, LIMIT)) {
+  try {
+    const r = await lookUp(t);
+    if (r.url) { await t.save(r.url); found++; console.log(`✓ ${t.name} (${t.company}): ${r.url} [${r.confidence}]`); }
+    else { await t.skip(); none++; console.log(`– ${t.name} (${t.company}): no confident match`); }
+  } catch (e) {
+    failed++;
+    const msg = (e as Error).message;
+    console.log(`✗ ${t.name}: ${msg.slice(0, 200)}`);
+    if (/credit balance|web search.*(disabled|not enabled)|not allowed/i.test(msg)) break;
+  }
+}
+console.log(`LinkedIn links found: ${found} · no confident match: ${none} · errors: ${failed} · still to look up: ${Math.max(0, targets.length - LIMIT)}`);

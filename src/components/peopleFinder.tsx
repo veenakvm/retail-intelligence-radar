@@ -16,14 +16,14 @@ export function IcpBadge({ title }: { title: string | null | undefined }) {
   return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${style}`}>{w.label}</span>;
 }
 
-interface NamedPerson { name: string; title: string; url: string; headline: string; publisher: string; published_at: string | null }
+interface NamedPerson { name: string; title: string; linkedin?: string; url: string; headline: string; publisher: string; published_at: string | null }
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** Executives named in news collected about this company, each with the article it came from. */
 export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; contacts: Contact[]; onAdded: () => void }) {
   const toast = useToast();
   const [added, setAdded] = useState<Set<string>>(new Set());
-  const { data, error, loading } = useQuery<{ people: { name: string; title: string }[] | null; url: string; title: string; publisher: string; published_at: string | null }[]>(() =>
+  const { data, error, loading } = useQuery<{ people: { name: string; title: string; linkedin?: string }[] | null; url: string; title: string; publisher: string; published_at: string | null }[]>(() =>
     supabase.from('signals').select('people, url, title, publisher, published_at')
       .ilike('company', opp.company.replace(/[%_\\]/g, ''))
       .not('people', 'is', null)
@@ -36,7 +36,7 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
     const k = norm(p.name);
     if (!k || seen.has(k)) continue;
     seen.add(k);
-    people.push({ name: p.name, title: p.title, url: s.url, headline: s.title, publisher: s.publisher, published_at: s.published_at });
+    people.push({ name: p.name, title: p.title, linkedin: p.linkedin, url: s.url, headline: s.title, publisher: s.publisher, published_at: s.published_at });
   }
   const rank = (title: string) => whoTheyAre(title).rank;
   people.sort((a, b) => rank(a.title) - rank(b.title));
@@ -44,7 +44,7 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
 
   const add = async (p: NamedPerson) => {
     const { error: e } = await supabase.from('contacts').insert({
-      company: opp.company, opportunity_id: opp.id, full_name: p.name, role: p.title,
+      company: opp.company, opportunity_id: opp.id, full_name: p.name, role: p.title, linkedin_url: p.linkedin ?? '',
       source: `Named in the news (${p.publisher || 'article'}, ${formatDate(p.published_at)})`,
       notes: `${p.headline}\n${p.url}\nEmail and phone not yet found.`,
     });
@@ -66,6 +66,11 @@ export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; con
               <li key={p.name} className="flex items-start justify-between gap-2 py-2 text-xs">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5"><b>{p.name}</b>{p.title ? <span className="text-gray-600">· {p.title}</span> : null}<IcpBadge title={p.title} /></div>
+                  {p.linkedin && (
+                    <a href={p.linkedin} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#0a66c2] hover:underline" title="Found by web search: check it is the right person">
+                      LinkedIn profile <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  )}
                   <a href={p.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-[11px] text-brand-600 hover:underline">
                     <span className="truncate">{p.publisher || 'Source'}, {formatDate(p.published_at)}</span> <ExternalLink className="h-3 w-3 shrink-0" />
                   </a>
