@@ -103,6 +103,7 @@ async function main() {
     }
     const toClassify = (pending ?? []).filter(a => !noise.includes(a));
     let hasReasonColumns = true;
+    let hasPeopleColumn = true;
     let results: Awaited<ReturnType<typeof classifyAll>>['results'] = new Map();
     let classifyErrors: string[] = [];
     try {
@@ -114,11 +115,13 @@ async function main() {
     errors.push(...classifyErrors.map(e => 'classify: ' + e));
     const now = new Date().toISOString();
     for (const [id, c] of results) {
-      const { index: _index, score_reason, score_improvement, ...fields } = c;
+      const { index: _index, score_reason, score_improvement, people, ...fields } = c;
       const reasons = hasReasonColumns ? { score_reason: score_reason || null, score_improvement: score_improvement || null } : {};
+      const named = (people ?? []).filter(p => p.name.trim().split(/\s+/).length >= 2).map(p => ({ name: p.name.trim(), title: p.title.trim() }));
       const update = async () => db.from('signals').update({
         ...fields,
         ...reasons,
+        ...(hasPeopleColumn ? { people: named.length ? named : null } : {}),
         investor: fields.investor || null,
         currency: fields.currency || null,
         deal_status: fields.deal_status || null,
@@ -128,6 +131,12 @@ async function main() {
         classifier_model: MODEL,
       }).eq('id', id);
       let { error } = await update();
+      // Before migration 007 there is no people column: save the rest.
+      if (error && hasPeopleColumn && /people/.test(error.message)) {
+        hasPeopleColumn = false;
+        errors.push('people column missing: run supabase/migrations/007_people_in_news.sql');
+        ({ error } = await update());
+      }
       // Before migration 004 the score explanation columns do not exist: save the rest.
       if (error && hasReasonColumns && /score_(reason|improvement)/.test(error.message)) {
         hasReasonColumns = false;

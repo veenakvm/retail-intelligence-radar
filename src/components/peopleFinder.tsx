@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { Check, ExternalLink, Newspaper, Search, UserPlus } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useQuery } from '../lib/data';
+import { formatDate } from '../lib/format';
+import type { Contact, Opportunity } from '../lib/types';
+import { ErrorNote, Spinner, useToast } from './ui';
+
+interface NamedPerson { name: string; title: string; url: string; headline: string; publisher: string; published_at: string | null }
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Executives named in news collected about this company, each with the article it came from. */
+export function PeopleInNews({ opp, contacts, onAdded }: { opp: Opportunity; contacts: Contact[]; onAdded: () => void }) {
+  const toast = useToast();
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const { data, error, loading } = useQuery<{ people: { name: string; title: string }[] | null; url: string; title: string; publisher: string; published_at: string | null }[]>(() =>
+    supabase.from('signals').select('people, url, title, publisher, published_at')
+      .ilike('company', opp.company.replace(/[%_\\]/g, ''))
+      .not('people', 'is', null)
+      .order('published_at', { ascending: false, nullsFirst: false }).limit(40), [opp.company]);
+
+  // One line per person (newest mention first).
+  const people: NamedPerson[] = [];
+  const seen = new Set<string>();
+  for (const s of data ?? []) for (const p of s.people ?? []) {
+    const k = norm(p.name);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    people.push({ name: p.name, title: p.title, url: s.url, headline: s.title, publisher: s.publisher, published_at: s.published_at });
+  }
+  const known = new Set(contacts.map(c => norm(c.full_name)));
+
+  const add = async (p: NamedPerson) => {
+    const { error: e } = await supabase.from('contacts').insert({
+      company: opp.company, opportunity_id: opp.id, full_name: p.name, role: p.title,
+      source: `Named in the news (${p.publisher || 'article'}, ${formatDate(p.published_at)})`,
+      notes: `${p.headline}\n${p.url}\nEmail and phone not yet found.`,
+    });
+    if (e) toast('Could not add: ' + e.message);
+    else { toast(`${p.name} added to contacts`); setAdded(s => new Set(s).add(norm(p.name))); onAdded(); }
+  };
+
+  if (error && /people/.test(error)) return <ErrorNote message="People in the news are not set up yet: run supabase/migrations/007_people_in_news.sql in Supabase." />;
+  return (
+    <section className="rounded-xl border border-line p-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-bold"><Newspaper className="h-3.5 w-3.5 text-brand-500" /> People named in the news</h3>
+      {loading ? <Spinner /> : people.length === 0 ? (
+        <p className="mt-1 text-[11px] text-gray-500">No one at {opp.company} has been named in the collected news yet. New articles are checked at every data run.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-line">
+          {people.slice(0, 12).map(p => {
+            const isKnown = known.has(norm(p.name)) || added.has(norm(p.name));
+            return (
+              <li key={p.name} className="flex items-start justify-between gap-2 py-2 text-xs">
+                <div className="min-w-0">
+                  <div><b>{p.name}</b>{p.title ? <span className="text-gray-600"> · {p.title}</span> : null}</div>
+                  <a href={p.url} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-[11px] text-brand-600 hover:underline">
+                    <span className="truncate">{p.publisher || 'Source'}, {formatDate(p.published_at)}</span> <ExternalLink className="h-3 w-3 shrink-0" />
+                  </a>
+                </div>
+                {isKnown
+                  ? <span className="flex shrink-0 items-center gap-1 text-[11px] text-teal-700"><Check className="h-3.5 w-3.5" /> In contacts</span>
+                  : <button className="btn shrink-0 py-1 text-[11px]" onClick={() => add(p)}><UserPlus className="h-3.5 w-3.5" /> Add</button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-1 text-[10px] text-gray-500">Names and titles are as printed in the article. Check the person is still in the role before reaching out.</p>
+    </section>
+  );
+}
+
+const g = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+
+/** One-click searches of public sources for the right person. Nothing is collected automatically. */
+export function FindRightPerson({ opp }: { opp: Opportunity }) {
+  const c = opp.company;
+  const domain = (opp.company_domain || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const links: { label: string; href: string; hint: string }[] = [
+    { label: 'Leadership page', href: g(domain ? `site:${domain} (leadership OR management OR "our team")` : `"${c}" leadership team`), hint: 'Company website' },
+    { label: 'Annual report', href: g(`"${c}" annual report "key managerial personnel" OR "senior management"`), hint: 'Listed companies name senior management' },
+    { label: 'Directors', href: g(`"${c}" board of directors`), hint: 'Directors from registry listings' },
+    { label: 'Executives in the news', href: `https://news.google.com/search?q=${encodeURIComponent(`"${c}" (CTO OR CIO OR "chief digital officer" OR "head of technology")`)}`, hint: 'Google News' },
+    { label: 'US filings', href: `https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(`"${c}"`)}&forms=10-K,DEF%2014A`, hint: 'SEC: officers in 10-K and proxy' },
+    { label: 'Switchboard and contact page', href: g(domain ? `site:${domain} contact` : `"${c}" corporate office phone`), hint: 'Ask for the person by name' },
+  ];
+  const roles = ['CIO', 'CTO', 'Chief Digital Officer', 'Head of IT', 'Head of E-commerce', 'Head of Quality Assurance'];
+
+  return (
+    <section className="rounded-xl border border-line p-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-bold"><Search className="h-3.5 w-3.5 text-brand-500" /> Find the right person</h3>
+      <p className="mt-0.5 text-[11px] text-gray-500">Free public searches for {c}. They open in a new tab; add who you find with “Add manually”.</p>
+      <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+        {links.map(l => (
+          <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="rounded-lg border border-line px-2.5 py-1.5 text-xs hover:border-brand-500">
+            <span className="flex items-center gap-1 font-semibold text-brand-600">{l.label} <ExternalLink className="h-3 w-3" /></span>
+            <span className="text-[10px] text-gray-500">{l.hint}</span>
+          </a>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] font-semibold text-gray-600">LinkedIn people search (sign in to LinkedIn; search by hand only)</p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {roles.map(r => (
+          <a key={r} href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${r} ${c}`)}`} target="_blank" rel="noreferrer"
+            className="rounded-full bg-[#eef2f8] px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-brand-50 hover:text-brand-600">{r}</a>
+        ))}
+      </div>
+    </section>
+  );
+}

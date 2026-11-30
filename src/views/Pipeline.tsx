@@ -10,6 +10,7 @@ import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { OutreachDialog } from '../components/outreach';
 import { FindContactsDialog } from '../components/apollo';
 import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/workflows';
+import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -370,6 +371,12 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
               <button className="btn-primary" onClick={() => setFindingContacts(true)}><Search className="h-3.5 w-3.5" /> Find in Apollo</button>
               <button className="btn" onClick={() => setAddingContact(true)}><UserPlus className="h-3.5 w-3.5" /> Add manually</button>
             </div>
+          )}
+          {!addingContact && !editing && (
+            <>
+              <PeopleInNews opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
+              <FindRightPerson opp={opp} />
+            </>
           )}
           {contacts.error && <ErrorNote message={contacts.error.includes('contacts') ? 'Contacts are not set up yet: run supabase/migrations/002_contacts.sql in Supabase.' : contacts.error} />}
           {contacts.loading ? <Spinner /> : (contacts.data ?? []).length === 0 && !addingContact ? (

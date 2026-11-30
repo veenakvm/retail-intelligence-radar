@@ -25,6 +25,7 @@ export interface Signal {
   fit_score: number | null;
   score_reason?: string | null;
   score_improvement?: string | null;
+  people?: { name: string; title: string }[] | null;
   investor: string | null;
   amount: number | null;
   currency: string | null;

@@ -40,6 +40,7 @@ const Classification = z.object({
   currency: z.string(),
   deal_status: z.string(),
   confidence: z.enum(['high', 'medium', 'low']),
+  people: z.array(z.object({ name: z.string(), title: z.string() })),
 });
 export type Classification = z.infer<typeof Classification>;
 const Result = z.object({ results: z.array(Classification) });
@@ -57,7 +58,7 @@ const RESULT_SCHEMA = {
         type: 'object',
         additionalProperties: false,
         required: ['index', 'relevant', 'company', 'country', 'sector', 'signal_type', 'summary', 'business_implication',
-          'fit_area', 'fit_score', 'score_reason', 'score_improvement', 'investor', 'amount', 'currency', 'deal_status', 'confidence'],
+          'fit_area', 'fit_score', 'score_reason', 'score_improvement', 'investor', 'amount', 'currency', 'deal_status', 'confidence', 'people'],
         properties: {
           index: { type: 'integer' },
           relevant: { type: 'boolean' },
@@ -76,6 +77,7 @@ const RESULT_SCHEMA = {
           currency: str,
           deal_status: str,
           confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+          people: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'title'], properties: { name: str, title: str } } },
         },
       },
     },
@@ -99,6 +101,7 @@ ${SERVICE_LINES.map(l => `  - ${l.name}: ${l.summary} Typical signals: ${l.signa
 - score_improvement: one short sentence, written as an action for the business-development team, saying what evidence or step would raise the score or strengthen the lead, e.g. "Confirm which POS/ERP platform they use and whether a vendor has been selected; identify the CIO or head of retail technology." Be specific to this event. "" if not relevant.
 - investor, amount, currency, deal_status: only when stated in the text; otherwise "" (or null for amount). Never estimate amounts. amount is the number in the stated currency's units (e.g. 25000000 for "$25 million", 1500000000 for "Rs 150 crore").
 - confidence: how clearly the text supports your classification.
+- people: every person at the company the event is about who is NAMED in the headline or snippet, with their job title exactly as stated ("" if no title is given). Only real names written in the text; never guess or complete a name; leave out journalists, analysts and people from other companies. [] if none.
 
 Articles may be in Indian languages (Hindi, Tamil, Kannada and others). Always write company, summary, business_implication and fit_area in English; keep company names in their usual English spelling.
 
