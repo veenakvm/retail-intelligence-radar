@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
-import { downloadCsv, formatDate } from '../lib/format';
+import { downloadCsv } from '../lib/format';
 import { icpMatch, whoTheyAre } from '../lib/icp';
 import { supabase } from '../lib/supabase';
-import { useQuery } from '../lib/data';
+import { useQuery, useTeam } from '../lib/data';
 import type { Contact, Opportunity } from '../lib/types';
 import { Dialog } from './overlay';
 import { Spinner, useToast } from './ui';
@@ -48,94 +48,65 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
 
 const HEADER = ['Company', 'Full name', 'Title', 'Who they are', 'LinkedIn', 'Email', 'Phone'];
 const liSearch = (q: string) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(q)}`;
-const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-type Row = { company: string; rank: number; cells: string[]; oppId: string; contactId: string; news?: { name: string; title: string; linkedin: string; source: string } };
+type Row = { company: string; rank: number; cells: string[]; contactId: string };
 
 /**
- * The pipeline (or the ticked accounts) for an agency: one row per person, saved contacts and people
- * named in the news, most important first. People already sent are left out; everyone exported is
- * saved as a contact and marked as sent, so the next export only has new people.
+ * The pipeline (or the ticked accounts) for an agency: the contacts shown on each account in the
+ * pipeline, one row per person. People already sent are left out and everyone exported is marked
+ * as sent, so the next export only has new people.
  */
 export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }: { opps: Opportunity[]; picked: boolean; onClose: () => void; onExported: () => void }) {
   const toast = useToast();
+  const team = useTeam();
   const [includeClosed, setIncludeClosed] = useState(picked);
-  const [includeNews, setIncludeNews] = useState(true);
   const [includeSent, setIncludeSent] = useState(false);
   const [missingOnly, setMissingOnly] = useState(false);
   const [busy, setBusy] = useState(false);
-  const contacts = useQuery<Contact[]>(() => supabase.from('contacts').select('*').limit(5000), []);
-  const news = useQuery<{ company: string | null; people: { name: string; title: string; linkedin?: string }[] | null; publisher: string; published_at: string | null }[]>(() =>
-    supabase.from('signals').select('company, people, publisher, published_at').not('people', 'is', null).not('company', 'is', null)
-      .order('published_at', { ascending: false, nullsFirst: false }).limit(5000), []);
+  const contacts = useQuery<Contact[]>(() => supabase.from('contacts').select('*').not('opportunity_id', 'is', null).limit(5000), []);
+  const owner = (id: string | null) => { const m = team.data?.find(t => t.user_id === id); return m ? m.full_name || m.email : 'Unassigned'; };
 
   const accounts = opps.filter(o => includeClosed || o.stage !== 'Closed');
   const rows: Row[] = [];
   let alreadySent = 0;
   for (const o of accounts) {
-    const key = o.company.toLowerCase();
-    const people = (contacts.data ?? []).filter(c => !c.do_not_contact && (c.opportunity_id === o.id || c.company.toLowerCase() === key));
-    const known = new Set(people.map(c => norm(c.full_name)));
-    for (const c of people) {
+    for (const c of (contacts.data ?? []).filter(x => x.opportunity_id === o.id && !x.do_not_contact)) {
       if (c.agency_sent_at && !includeSent) { alreadySent++; continue; }
       if (missingOnly && c.email && c.phone) continue;
-      const w = whoTheyAre(c.role);
-      rows.push({ company: o.company, rank: w.rank, oppId: o.id, contactId: c.id, cells: [o.company, c.full_name, c.role, w.label, c.linkedin_url || liSearch(`${c.full_name} ${o.company}`), c.email, c.phone] });
-    }
-    if (includeNews) {
-      for (const s of news.data ?? []) {
-        if ((s.company ?? '').toLowerCase() !== key) continue;
-        for (const p of s.people ?? []) {
-          const k = norm(p.name);
-          if (!k || known.has(k)) continue;
-          known.add(k);
-          const w = whoTheyAre(p.title);
-          const where = `Named in the news (${s.publisher || 'article'}, ${formatDate(s.published_at)})`;
-          rows.push({ company: o.company, rank: w.rank, oppId: o.id, contactId: '', news: { name: p.name, title: p.title, linkedin: p.linkedin ?? '', source: where },
-            cells: [o.company, p.name, p.title, w.label, p.linkedin || liSearch(`${p.name} ${o.company}`), '', ''] });
-        }
-      }
+      rows.push({ company: o.company, rank: whoTheyAre(c.role).rank, contactId: c.id, cells: [o.company, c.full_name, c.role, c.email, c.phone, owner(o.owner_id)] });
     }
   }
   rows.sort((a, b) => a.company.localeCompare(b.company) || a.rank - b.rank);
 
   const download = async () => {
     setBusy(true);
-    // People from the news become contacts, so the agency's returned file matches them by name and company.
-    for (const r of rows.filter(x => x.news)) {
-      const { data: c } = await supabase.from('contacts').insert({ company: r.company, opportunity_id: r.oppId, full_name: r.news!.name, role: r.news!.title, linkedin_url: r.news!.linkedin, source: r.news!.source }).select('id').single();
-      if (c) r.contactId = c.id;
-    }
-    const ids = rows.map(r => r.contactId).filter(Boolean);
+    const ids = rows.map(r => r.contactId);
     const now = new Date().toISOString();
     let markError = '';
     for (let i = 0; i < ids.length; i += 200) {
       const { error } = await supabase.from('contacts').update({ agency_sent_at: now }).in('id', ids.slice(i, i + 200));
       if (error) { markError = error.message; break; }
     }
-    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, HEADER, rows.map(r => r.cells));
+    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, ['Company name', 'Contact person', 'Job title', 'Email address', 'Phone number', 'Owner'], rows.map(r => r.cells));
     setBusy(false);
-    toast(markError && /agency_sent_at/.test(markError)
-      ? 'Downloaded. To leave these people out next time, run supabase/migrations/008_agency_sent.sql in Supabase.'
-      : `Downloaded ${rows.length} people. They are marked as sent and left out of the next export.`);
+    toast(markError ? `Downloaded, but could not mark people as sent: ${markError}` : `Downloaded ${rows.length} people. They are marked as sent and left out of the next export.`);
     onExported(); onClose();
   };
-  const loading = contacts.loading || news.loading;
+  const loading = contacts.loading || team.loading;
   const withCompany = new Set(rows.map(r => r.company)).size;
 
   return (
     <Dialog title={picked ? 'Export the selected accounts for your agency' : 'Export the pipeline for your agency'} onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel): the people at {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}, with title, who they are for us, and LinkedIn profile or search link. The agency fills in email and phone.</p>
+        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel) with the contacts shown on {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}. Columns: <b>Company name, Contact person, Job title, Email address, Phone number, Owner</b>. The agency fills in email and phone.</p>
         {loading ? <Spinner /> : (
           <p className="rounded-lg bg-brand-50/60 p-2.5 text-xs"><b>{rows.length}</b> people at <b>{withCompany}</b> of {accounts.length} accounts.{alreadySent > 0 && !includeSent ? <> <b>{alreadySent}</b> already sent to the agency are left out.</> : null}</p>
         )}
-        <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={includeNews} onChange={e => setIncludeNews(e.target.checked)} /><span>Include people named in the news</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={missingOnly} onChange={e => setMissingOnly(e.target.checked)} /><span>Only people missing an email or phone</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={includeSent} onChange={e => setIncludeSent(e.target.checked)} /><span>Send again people already sent to the agency</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={includeClosed} onChange={e => setIncludeClosed(e.target.checked)} /><span>Include closed opportunities</span></label>
         <div className="rounded-lg bg-[#f4f7fb] p-3 text-[11px] text-gray-600">
-          Columns: Company, Full name, Title, Who they are, LinkedIn (profile, or a search link), Email, Phone. Everyone in the file is marked <b>sent</b> (shown next to their name in the pipeline), so the next export only has new people.
-          <div className="mt-1"><b>When it comes back:</b> upload it with <b>Contacts › Bulk upload</b>; missing emails and phones are filled in, nothing saved is overwritten.</div>
+          Everyone in the file is marked <b>sent</b> (shown next to their name in the pipeline), so the next export only has new people.
+          <div className="mt-1"><b>When it comes back:</b> use <b>Contacts › Import agency data</b>; missing emails and phones are filled in, nothing saved is overwritten. Ask the agency to keep Company name and Contact person exactly as sent.</div>
           <div className="mt-1">Have a data-processing agreement with the agency and ask how they source contact details.</div>
         </div>
         <div className="flex justify-end gap-2">

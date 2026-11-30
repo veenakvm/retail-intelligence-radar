@@ -10,7 +10,7 @@ import { ErrorNote, useToast } from './ui';
 const FIELDS = [
   { key: 'contact_id', label: 'Contact ID', names: ['contact id', 'radar contact id', 'radar id', 'contact id keep for re upload'] },
   { key: 'company', label: 'Company', names: ['company', 'company name', 'account', 'account name', 'organisation', 'organization', 'employer'] },
-  { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'person'] },
+  { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'contact person', 'person'] },
   { key: 'first_name', label: 'First name', names: ['first name', 'firstname', 'given name'] },
   { key: 'last_name', label: 'Last name', names: ['last name', 'lastname', 'surname', 'family name'] },
   { key: 'role', label: 'Role', names: ['role', 'title', 'job title', 'designation', 'position'] },
@@ -187,7 +187,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported,
       <div className="space-y-4">
         {agency ? (
           <div className="rounded-xl border border-line bg-[#f8fafc] p-4 text-xs text-gray-600">
-            Upload the file your agency sent back (Excel or CSV) with the columns <b>Company, Full name, Title, Who they are, LinkedIn, Email, Phone</b>.
+            Upload the file your agency sent back (Excel or CSV) with the columns <b>Company name, Contact person, Job title, Email address, Phone number, Owner</b>.
             Each row is matched to the person already in Contacts by name and company, and their email and phone are added where they are missing.
             Nothing already saved is overwritten. People the agency added are created as new contacts. You see everything before it is saved.
           </div>
