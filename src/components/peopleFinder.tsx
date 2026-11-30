@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, CircleDashed, ExternalLink, Newspaper, Search, UserPlus } from 'lucide-react';
+import { Check, CircleDashed, ExternalLink, Newspaper, Search, UserPlus, Users } from 'lucide-react';
 import { ICP_SLOTS, icpMatch } from '../lib/icp';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
@@ -101,18 +101,8 @@ export function FindRightPerson({ opp, contacts }: { opp: Opportunity; contacts:
   const found = (slot: number) => contacts.filter(x => icpMatch(x.role).slot === slot && icpMatch(x.role).fit !== 'not');
 
   return (
-    <section className="rounded-xl border border-line p-3">
-      <h3 className="flex items-center gap-1.5 text-xs font-bold"><Search className="h-3.5 w-3.5 text-brand-500" /> Find the right person</h3>
-      <p className="mt-0.5 text-[11px] text-gray-500">Free public searches for {c}. They open in a new tab; add who you find with “Add manually”.</p>
-      <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-        {links.map(l => (
-          <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="rounded-lg border border-line px-2.5 py-1.5 text-xs hover:border-brand-500">
-            <span className="flex items-center gap-1 font-semibold text-brand-600">{l.label} <ExternalLink className="h-3 w-3" /></span>
-            <span className="text-[10px] text-gray-500">{l.hint}</span>
-          </a>
-        ))}
-      </div>
-      <h4 className="mt-3 text-[11px] font-bold text-gray-700">Who to find: AlgoShack ICP for retail and digital commerce</h4>
+    <section className="rounded-xl border-2 border-teal-200 bg-teal-50/30 p-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-bold"><Users className="h-3.5 w-3.5 text-brand-500" /> Who to find at {c}: AlgoShack ICP for retail and digital commerce</h3>
       <p className="text-[10px] text-gray-500">Aim for five or six people per account. The technical champion is often the best first contact: they feel the testing pain daily and can bring in the buyer.</p>
       <ol className="mt-1.5 divide-y divide-line rounded-lg border border-line">
         {ICP_SLOTS.map(s => {
@@ -133,6 +123,16 @@ export function FindRightPerson({ opp, contacts }: { opp: Opportunity; contacts:
         })}
       </ol>
       <p className="mt-1.5 text-[10px] text-gray-500">Not targets: IT infrastructure, security, data, sales, marketing, finance, HR and operations roles, and CEOs or COOs (except founder-CTOs). LinkedIn links open a search you read yourself while signed in; nothing is collected automatically.</p>
+      <h4 className="mt-3 flex items-center gap-1.5 text-[11px] font-bold text-gray-700"><Search className="h-3.5 w-3.5 text-brand-500" /> More ways to find them</h4>
+      <p className="mt-0.5 text-[11px] text-gray-500">Free public searches for {c}. They open in a new tab; add who you find with “Add manually”.</p>
+      <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+        {links.map(l => (
+          <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="rounded-lg border border-line px-2.5 py-1.5 text-xs hover:border-brand-500">
+            <span className="flex items-center gap-1 font-semibold text-brand-600">{l.label} <ExternalLink className="h-3 w-3" /></span>
+            <span className="text-[10px] text-gray-500">{l.hint}</span>
+          </a>
+        ))}
+      </div>
     </section>
   );
 }

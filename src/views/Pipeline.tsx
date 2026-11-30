@@ -271,7 +271,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
   const history = useQuery<OpportunityActivity[]>(() =>
     supabase.from('opportunity_activity').select('*').eq('opportunity_id', opp.id).order('created_at', { ascending: false }).limit(50), [opp.id, opp.updated_at]);
 
-  useEffect(() => { setForm({ trigger: opp.trigger, fit: opp.fit, next_action: opp.next_action, notes: opp.notes }); }, [opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setForm({ trigger: opp.trigger, fit: opp.fit, next_action: opp.next_action, notes: opp.notes }); setAddingContact(false); setEditing(null); }, [opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = form.trigger !== opp.trigger || form.fit !== opp.fit || form.next_action !== opp.next_action || form.notes !== opp.notes;
 
   const removeContact = async (c: Contact) => {
@@ -350,6 +350,8 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
 
       {tab === 'contacts' && (
         <div className="space-y-2">
+          <FindRightPerson opp={opp} contacts={contacts.data ?? []} />
+          <PeopleInNews opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
           {addingContact || editing ? (
             <div className="rounded-xl border border-brand-100 bg-brand-50/40 p-3">
               <ContactForm
@@ -371,12 +373,6 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
               <button className="btn-primary" onClick={() => setFindingContacts(true)}><Search className="h-3.5 w-3.5" /> Find in Apollo</button>
               <button className="btn" onClick={() => setAddingContact(true)}><UserPlus className="h-3.5 w-3.5" /> Add manually</button>
             </div>
-          )}
-          {!addingContact && !editing && (
-            <>
-              <PeopleInNews opp={opp} contacts={contacts.data ?? []} onAdded={() => { contacts.reload(); onChange(); }} />
-              <FindRightPerson opp={opp} contacts={contacts.data ?? []} />
-            </>
           )}
           {contacts.error && <ErrorNote message={contacts.error.includes('contacts') ? 'Contacts are not set up yet: run supabase/migrations/002_contacts.sql in Supabase.' : contacts.error} />}
           {contacts.loading ? <Spinner /> : (contacts.data ?? []).length === 0 && !addingContact ? (
