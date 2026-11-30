@@ -66,7 +66,8 @@ async function readFile(file: File): Promise<string[][]> {
   return parseCsv(await file.text());
 }
 
-export function BulkImportDialog({ existing, opportunities, onClose, onImported }: {
+export function BulkImportDialog({ existing, opportunities, onClose, onImported, agency }: {
+  agency?: boolean;
   existing: Contact[];
   opportunities: { id: string; company: string }[];
   onClose: () => void;
@@ -182,8 +183,15 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
   };
 
   return (
-    <Dialog title="Bulk upload contacts" onClose={onClose} wide>
+    <Dialog title={agency ? 'Import agency data: emails and phone numbers' : 'Bulk upload contacts'} onClose={onClose} wide>
       <div className="space-y-4">
+        {agency ? (
+          <div className="rounded-xl border border-line bg-[#f8fafc] p-4 text-xs text-gray-600">
+            Upload the file your agency sent back (Excel or CSV) with the columns <b>Company, Full name, Title, Who they are, LinkedIn, Email, Phone</b>.
+            Each row is matched to the person already in Contacts by name and company, and their email and phone are added where they are missing.
+            Nothing already saved is overwritten. People the agency added are created as new contacts. You see everything before it is saved.
+          </div>
+        ) : (
         <div className="rounded-xl border border-line bg-[#f8fafc] p-4 text-sm">
           <p className="font-semibold">1 · Get the template</p>
           <p className="mt-1 text-xs text-gray-600">Columns: Company and Full name are required; Role, Email, Phone, LinkedIn URL, Source and Notes are optional. A CRM export works too if its headers are similar.</p>
@@ -192,9 +200,10 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
             <a className="btn" href={`${import.meta.env.BASE_URL}contacts-template.csv`} download><Download className="h-3.5 w-3.5" /> CSV template</a>
           </div>
         </div>
+        )}
 
         <div className="rounded-xl border border-line p-4 text-sm">
-          <p className="font-semibold">2 · Choose your file</p>
+          <p className="font-semibold">{agency ? '1 · Choose the agency’s file' : '2 · Choose your file'}</p>
           <label htmlFor={`${uid}-file`} className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line p-5 text-xs text-gray-600 hover:border-brand-500">
             <FileSpreadsheet className="h-5 w-5 text-brand-500" />
             {fileName ? <span><b>{fileName}</b> · {table ? table.length - 1 : 0} rows · choose another</span> : <span>Click to choose an Excel (.xlsx) or CSV file</span>}
@@ -207,7 +216,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported 
 
         {table && (
           <div className="space-y-3 rounded-xl border border-line p-4 text-sm">
-            <p className="font-semibold">3 · Check and import</p>
+            <p className="font-semibold">{agency ? '2 · Check and import' : '3 · Check and import'}</p>
             {missingRequired && <ErrorNote message="Could not find a Company column and a Name column. Use the template's headers: Company, Full name." />}
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-700">{count('new')} new</span>

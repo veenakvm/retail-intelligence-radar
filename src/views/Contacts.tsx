@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Search, Send, Sparkles, Upload, UserPlus } from 'lucide-react';
+import { Download, FileInput, Search, Sparkles, Upload, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
@@ -10,7 +10,6 @@ import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
-import { AgencyExportDialog } from '../components/agencyExport';
 
 export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
@@ -60,7 +59,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
           <button className="btn-primary" onClick={() => setApollo(true)}><Sparkles className="h-3.5 w-3.5" /> Find in Apollo</button>
           <button className="btn" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           <button className="btn" onClick={() => setBulk(true)}><Upload className="h-3.5 w-3.5" /> Bulk upload</button>
-          <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> Export for agency</button>
+          <button className="btn" onClick={() => setAgency(true)}><FileInput className="h-3.5 w-3.5" /> Import agency data</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
@@ -131,7 +130,10 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <BulkImportDialog existing={data ?? []} opportunities={opps.data ?? []}
           onClose={() => setBulk(false)} onImported={() => { setBulk(false); reload(); }} />
       )}
-      {agency && <AgencyExportDialog contacts={data ?? []} company={company} onClose={() => setAgency(false)} />}
+      {agency && (
+        <BulkImportDialog agency existing={data ?? []} opportunities={opps.data ?? []}
+          onClose={() => setAgency(false)} onImported={() => { setAgency(false); reload(); }} />
+      )}
     </>
   );
 }

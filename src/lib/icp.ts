@@ -50,7 +50,7 @@ export function icpMatch(title: string | null | undefined): IcpMatch {
   if (!t.trim()) return { fit: 'unknown', role: 'Title not known', slot: null };
   if (has(t, FOUNDER_CTO)) return { fit: 'full', role: 'Economic buyer', slot: 1 };
   if (has(t, NOT_TARGET) && !has(t, QA)) return { fit: 'not', role: 'Not a target role', slot: null };
-  if (has(t, /\b(cto|cio|cdo|cpto)\b|chief (technology|information|digital|engineering|product and technology|product & technology) officer|president\b.*\b(technology|tech|engineering)|(india|technology|tech) (technology )?cent(re|er) head|\bcentre head\b|\bcenter head\b|site leader/))
+  if (has(t, /\b(cto|cio|cdo|cpto|ctpo|cdto|cdio|cito)\b|\bchief\b[^.;]*?\b(technology|information|digital|engineering)\b[^.;]*?\bofficer\b|president\b.*\b(technology|tech|engineering)|(india|technology|tech) (technology )?cent(re|er) head|\bcentre head\b|\bcenter head\b|site leader/))
     return { fit: 'full', role: 'Economic buyer', slot: 1 };
   if (has(t, QA)) {
     if (has(t, /\bavp\b|associate director|senior manager/)) return { fit: 'partial', role: 'One level down', slot: 5 };
