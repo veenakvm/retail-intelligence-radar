@@ -71,6 +71,15 @@ async function search(company: string, hint: string): Promise<Person[]> {
 }
 const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage').neq('stage', 'Closed').order('updated_at', { ascending: false });
 if (error) throw new Error(error.message);
+// Report only: open accounts with no one linked to them (shown as "No one yet" in the pipeline).
+if (process.env.REPORT_EMPTY) {
+  const { data: linked } = await db.from('contacts').select('opportunity_id').not('opportunity_id', 'is', null).limit(10000);
+  const has = new Set((linked ?? []).map(c => c.opportunity_id));
+  const empty = opps.filter(o => !has.has(o.id));
+  console.log(`Open accounts with no one linked: ${empty.length} of ${opps.length}`);
+  for (const o of empty) console.log(`  · ${o.company} — ${(o.notes ?? '').split('\n').find((l: string) => l.startsWith(OLD_MARK)) ?? 'not searched yet'}`);
+  process.exit(0);
+}
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK)).slice(0, LIMIT);
 console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length}`);

@@ -9,6 +9,10 @@ on:
       only:
         description: 'Optional: only these companies (comma-separated), searched again'
         default: ''
+      report_empty:
+        description: 'Only list accounts with no one linked (no search)'
+        type: boolean
+        default: false
       debug:
         description: 'Print search details'
         type: boolean
@@ -34,3 +38,4 @@ jobs:
           ACCOUNT_LIMIT: ${{ inputs.limit }}
           ONLY: ${{ inputs.only }}
           DEBUG: ${{ inputs.debug && '1' || '' }}
+          REPORT_EMPTY: ${{ inputs.report_empty && '1' || '' }}
