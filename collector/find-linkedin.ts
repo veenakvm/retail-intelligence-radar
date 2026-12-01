@@ -10,7 +10,7 @@ const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-interface Target { name: string; title: string; company: string; save: (url: string) => Promise<void>; skip: () => Promise<void> }
+interface Target { kind: 'contact' | 'news'; name: string; title: string; company: string; save: (url: string) => Promise<void>; skip: () => Promise<void> }
 
 /** One person: search, then a single JSON line back. Returns a profile link or ''. */
 async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
@@ -50,12 +50,13 @@ const targets: Target[] = [];
 const { data: contacts } = await db.from('contacts').select('id, full_name, role, company, linkedin_url, notes, do_not_contact').eq('linkedin_url', '').limit(5000);
 for (const c of contacts ?? []) {
   if (c.do_not_contact || !companies.has(c.company.toLowerCase()) || /LinkedIn search: none found/.test(c.notes)) continue;
-  targets.push({ name: c.full_name, title: c.role, company: c.company,
+  targets.push({ kind: 'contact', name: c.full_name, title: c.role, company: c.company,
     save: async url => { await db.from('contacts').update({ linkedin_url: url, notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn link found by web search: check it is the right person.` }).eq('id', c.id); },
     skip: async () => { await db.from('contacts').update({ notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn search: none found.` }).eq('id', c.id); } });
 }
 
-// 2. People named in the news at those accounts (stored on the article).
+// 2. People named in the news at those accounts (stored on the article). Skipped with CONTACTS_ONLY.
+if (!process.env.CONTACTS_ONLY) {
 const { data: signals } = await db.from('signals').select('id, company, people').not('people', 'is', null).not('company', 'is', null).limit(5000);
 const seen = new Set(targets.map(t => norm(t.name) + '|' + t.company.toLowerCase()));
 for (const s of signals ?? []) {
@@ -71,13 +72,16 @@ for (const s of signals ?? []) {
       const list = ((fresh?.people ?? []) as typeof people).map((q, j) => (j === i ? { ...q, ...patch } : q));
       await db.from('signals').update({ people: list }).eq('id', s.id);
     };
-    targets.push({ name: p.name, title: p.title, company, save: url => write({ linkedin: url, linkedin_checked: true }), skip: () => write({ linkedin_checked: true }) });
+    targets.push({ kind: 'news', name: p.name, title: p.title, company, save: url => write({ linkedin: url, linkedin_checked: true }), skip: () => write({ linkedin_checked: true }) });
   });
 }
 
+}
 console.log(`People without a LinkedIn link at ${opps.length} pipeline accounts: ${targets.length} (looking up ${Math.min(LIMIT, targets.length)})`);
 let found = 0, none = 0, failed = 0;
-for (const t of targets.slice(0, LIMIT)) {
+let stop = false;
+async function work(t: Target) {
+  if (stop) return;
   try {
     const r = await lookUp(t);
     if (r.url) { await t.save(r.url); found++; console.log(`✓ ${t.name} (${t.company}): ${r.url} [${r.confidence}]`); }
@@ -86,7 +90,12 @@ for (const t of targets.slice(0, LIMIT)) {
     failed++;
     const msg = (e as Error).message;
     console.log(`✗ ${t.name}: ${msg.slice(0, 200)}`);
-    if (/credit balance|web search.*(disabled|not enabled)|not allowed/i.test(msg)) break;
+    if (/credit balance|web search.*(disabled|not enabled)|not allowed/i.test(msg)) stop = true;
   }
 }
+const batch = targets.slice(0, LIMIT);
+// Saved contacts four at a time; people from the news one at a time (several can share one article row).
+const contactTargets = batch.filter(t => t.kind === 'contact');
+for (let i = 0; i < contactTargets.length; i += 4) await Promise.all(contactTargets.slice(i, i + 4).map(work));
+for (const t of batch.filter(x => x.kind === 'news')) await work(t);
 console.log(`LinkedIn links found: ${found} · no confident match: ${none} · errors: ${failed} · still to look up: ${Math.max(0, targets.length - LIMIT)}`);

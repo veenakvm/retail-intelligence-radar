@@ -60,3 +60,15 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           ACCOUNT_LIMIT: '20'
+      # LinkedIn profile links for new pipeline contacts (the agency needs them).
+      - name: Find LinkedIn links for new pipeline contacts
+        if: ${{ !inputs.rescore }}
+        continue-on-error: true
+        run: npx tsx collector/find-linkedin.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          LINKEDIN_LIMIT: '60'
+          CONTACTS_ONLY: '1'
