@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { fetchGoogleNews, fetchGdelt, fetchSec, fetchPressReleases, fetchNewsFeeds, fetchCompetitorNews, titleKey, type RawArticle, type SourceResult } from './sources.ts';
-import { classifyAll, MODEL } from './classify.ts';
+import { classifyAll, MODEL, useParameters } from './classify.ts';
+import { loadParameters } from './scoring.ts';
 import { MAX_CLASSIFY } from './config.ts';
 import { SERVICE_LINE_NAMES, toServiceLine } from '../src/lib/serviceLines.ts';
 import { AUTO_PIPELINE_MIN_FIT, AUTO_PIPELINE_MAX_PER_RUN, priorityForScore } from '../src/lib/icp.ts';
@@ -104,6 +105,8 @@ async function main() {
     const toClassify = (pending ?? []).filter(a => !noise.includes(a));
     let hasReasonColumns = true;
     let hasPeopleColumn = true;
+    let hasRatingsColumn = true;
+    useParameters(await loadParameters(db));
     let peopleFound = 0;
     let results: Awaited<ReturnType<typeof classifyAll>>['results'] = new Map();
     let classifyErrors: string[] = [];
@@ -116,7 +119,7 @@ async function main() {
     errors.push(...classifyErrors.map(e => 'classify: ' + e));
     const now = new Date().toISOString();
     for (const [id, c] of results) {
-      const { index: _index, score_reason, score_improvement, people, ...fields } = c;
+      const { index: _index, score_reason, score_improvement, people, ratings: _ratings, param_ratings, ...fields } = c;
       const reasons = hasReasonColumns ? { score_reason: score_reason || null, score_improvement: score_improvement || null } : {};
       const named = (people ?? []).filter(p => p.name.trim().split(/\s+/).length >= 2).map(p => ({ name: p.name.trim(), title: p.title.trim() }));
       if (hasPeopleColumn) peopleFound += named.length;
@@ -124,6 +127,7 @@ async function main() {
         ...fields,
         ...reasons,
         ...(hasPeopleColumn ? { people: named.length ? named : null } : {}),
+        ...(hasRatingsColumn ? { param_ratings: param_ratings ?? null } : {}),
         investor: fields.investor || null,
         currency: fields.currency || null,
         deal_status: fields.deal_status || null,
@@ -133,6 +137,12 @@ async function main() {
         classifier_model: MODEL,
       }).eq('id', id);
       let { error } = await update();
+      // Before migration 012 there is no param_ratings column: save the rest.
+      if (error && hasRatingsColumn && /param_ratings/.test(error.message)) {
+        hasRatingsColumn = false;
+        errors.push('param_ratings column missing: run supabase/migrations/012_scoring_stages_campaigns.sql');
+        ({ error } = await update());
+      }
       // Before migration 007 there is no people column: save the rest.
       if (error && hasPeopleColumn && /people/.test(error.message)) {
         hasPeopleColumn = false;

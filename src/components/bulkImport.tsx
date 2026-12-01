@@ -131,6 +131,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported,
         if (draft.phone && !match.phone) patch.phone = draft.phone;
         if (draft.linkedin_url && !match.linkedin_url) patch.linkedin_url = cleanLinkedIn(draft.linkedin_url);
         if (draft.role && !match.role) patch.role = draft.role;
+        if ((patch.email || patch.phone) && (!match.stage || match.stage === 'New')) (patch as Record<string, unknown>).stage = 'Ready to contact';
         const filled = { ...draft, company: draft.company || match.company, full_name: draft.full_name || match.full_name };
         return Object.keys(patch).length
           ? { row, draft: filled, status: 'update' as const, existingId: match.id, patch }

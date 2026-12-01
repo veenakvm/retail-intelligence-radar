@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Columns3, Download, ExternalLink, List, Phone, Plus, RefreshCw, Search, Send, Sparkles, Upload, UserPlus, UserRound, Users } from 'lucide-react';
+import { Building2, Columns3, Mail, Download, ExternalLink, List, Phone, Plus, RefreshCw, Search, Send, Sparkles, Upload, UserPlus, UserRound, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery, useTeam } from '../lib/data';
 import { downloadCsv, formatDate, timeAgo } from '../lib/format';
@@ -15,6 +15,7 @@ import { PipelineAgencyExportDialog } from '../components/agencyExport';
 import { whoTheyAre } from '../lib/icp';
 import { RETAIL_DIVISIONS } from '../lib/divisions';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
+import { AddToCampaignDialog } from '../components/campaignAdd';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -58,6 +59,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [closingId, setClosingId] = useState<string | null>(null);
   const [agency, setAgency] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [campaign, setCampaign] = useState(false);
   // Accounts each person ticks are remembered for them in this browser.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -165,6 +167,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-2.5 text-xs">
           <b>{picked.size} account{picked.size === 1 ? '' : 's'} selected</b>
           <button className="btn-primary" onClick={() => setAgency(true)}><Send className="h-3.5 w-3.5" /> Export selected for agency</button>
+          <button className="btn" onClick={() => setCampaign(true)}><Mail className="h-3.5 w-3.5" /> Add to email campaign</button>
           <button className="btn ml-auto" onClick={() => savePicked(new Set())}>Clear selection</button>
         </div>
       )}
@@ -290,6 +293,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           onUpdate={(patch, msg) => update(open.id, patch, msg)}
           onCloseRequested={() => setClosingId(open.id)} />
       )}
+      {campaign && <AddToCampaignDialog opps={(data ?? []).filter(o => picked.has(o.id))} onClose={() => setCampaign(false)} onDone={() => { setCampaign(false); reload(); }} />}
       {uploading && <UploadAccountsDialog existing={data ?? []} onClose={() => setUploading(false)} onDone={() => { setUploading(false); reload(); }} />}
       {agency && <PipelineAgencyExportDialog opps={(data ?? []).filter(o => !picked.size || picked.has(o.id))} picked={picked.size > 0} onClose={() => setAgency(false)} onExported={reload} />}
       {closing && <CloseDialog opp={closing} onClose={() => setClosingId(null)} onDone={reload} />}

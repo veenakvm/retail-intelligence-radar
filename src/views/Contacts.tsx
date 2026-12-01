@@ -11,14 +11,16 @@ import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
 
-/** Board columns: what each person is to us (AlgoShack ICP). */
-const BOARD = [
-  { title: 'Decision makers', ranks: [1], dot: 'bg-teal-500' },
-  { title: 'Engineering & QA buyers', ranks: [2, 3, 4], dot: 'bg-brand-500' },
-  { title: 'Champions', ranks: [5, 6], dot: 'bg-sky-400' },
-  { title: 'Possible fit & leadership', ranks: [7, 8], dot: 'bg-amber-400' },
-  { title: 'Other contacts', ranks: [9, 10], dot: 'bg-gray-400' },
+/** Contact stages, like the pipeline. Drag cards between them. */
+export const CONTACT_STAGES = [
+  { title: 'New', hint: 'Found, no email or phone yet', dot: 'bg-gray-400' },
+  { title: 'Ready to contact', hint: 'Email or phone known', dot: 'bg-amber-400' },
+  { title: 'Contacted', hint: 'First email, call or LinkedIn sent', dot: 'bg-brand-500' },
+  { title: 'Responded', hint: 'Replied or connected', dot: 'bg-sky-400' },
+  { title: 'Meeting booked', hint: 'Meeting in the calendar', dot: 'bg-teal-500' },
+  { title: 'Not interested', hint: 'Said no or asked not to be contacted', dot: 'bg-red-400' },
 ];
+const stageOf = (c: Contact) => c.stage || (c.email || c.phone ? 'Ready to contact' : 'New');
 
 export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
@@ -28,6 +30,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [editing, setEditing] = useState<Contact | null>(null);
   const [apollo, setApollo] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
   const [layout, setLayout] = useState<'board' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'list') || 'board'; } catch { return 'board'; } });
   useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
   const [agency, setAgency] = useState(false);
@@ -106,25 +109,40 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : layout === 'board' ? (
         <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
-          <div className="grid min-w-[1100px] grid-cols-5 gap-3">
-            {BOARD.map(col => {
-              const items = rows.filter(c => col.ranks.includes(whoTheyAre(c.role).rank)).sort((a, b) => a.company.localeCompare(b.company));
+          <div className="grid min-w-[1300px] grid-cols-6 gap-3">
+            {CONTACT_STAGES.map(col => {
+              const items = rows.filter(c => stageOf(c) === col.title).sort((a, b) => a.company.localeCompare(b.company) || whoTheyAre(a.role).rank - whoTheyAre(b.role).rank);
               return (
-                <section key={col.title} className="flex min-h-[200px] flex-col rounded-xl bg-[#eef2f8] p-2" aria-label={`${col.title} column`}>
-                  <h3 className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-xs font-bold text-gray-700">
+                <section key={col.title} className={`flex min-h-[200px] flex-col rounded-xl bg-[#eef2f8] p-2 ${dragId ? 'outline-dashed outline-1 outline-gray-300' : ''}`} aria-label={`${col.title} column`}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={async e => {
+                    e.preventDefault(); setDragId(null);
+                    const c = rows.find(x => x.id === e.dataTransfer.getData('text/plain'));
+                    if (!c || stageOf(c) === col.title) return;
+                    const { error: er } = await supabase.from('contacts').update({ stage: col.title, ...(col.title === 'Not interested' ? { campaign_status: c.campaign_status === 'active' ? 'stopped' : c.campaign_status } : {}) }).eq('id', c.id);
+                    if (er) toast(/stage/.test(er.message) ? 'Run supabase/migrations/012_scoring_stages_campaigns.sql in Supabase first' : 'Could not move: ' + er.message);
+                    else { toast(`${c.full_name} moved to ${col.title}`); reload(); }
+                  }}>
+                  <h3 className="flex items-center gap-2 px-1.5 pt-1 text-xs font-bold text-gray-700" title={col.hint}>
                     <span className={`h-2 w-2 rounded-full ${col.dot}`} /> {col.title}
                     <span className="ml-auto rounded-full bg-white px-1.5 text-[10px] font-semibold text-gray-500">{items.length}</span>
                   </h3>
+                  <p className="px-1.5 pb-2 text-[10px] text-gray-500">{col.hint}</p>
                   <div className="flex-1 space-y-2">
                     {items.map(c => (
-                      <article key={c.id} className="cursor-pointer rounded-lg border border-line bg-white p-2.5 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.05)] hover:border-brand-500" onClick={() => setEditing(c)}
+                      <article key={c.id} draggable onDragStart={e => { e.dataTransfer.setData('text/plain', c.id); setDragId(c.id); }} onDragEnd={() => setDragId(null)}
+                        className={`cursor-pointer rounded-lg border border-line bg-white p-2.5 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.05)] hover:border-brand-500 ${dragId === c.id ? 'opacity-50' : ''}`} onClick={() => setEditing(c)}
                         onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setEditing(c)} tabIndex={0}>
                         <div className="flex items-start justify-between gap-1">
                           <span className="font-bold text-gray-900">{c.full_name}</span>
-                          {c.agency_sent_at && <span className="rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500">sent</span>}
+                          <span className="flex gap-1">
+                            {c.campaign_status === 'active' && <span className="rounded bg-brand-50 px-1 text-[9px] font-semibold text-brand-600">campaign</span>}
+                            {c.agency_sent_at && <span className="rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500">sent</span>}
+                          </span>
                         </div>
                         <div className="text-gray-600">{c.role || 'Title not known'}</div>
                         <div className="mt-0.5 font-semibold text-brand-600">{c.company}</div>
+                        <div className="mt-1 text-[10px] text-gray-500">{whoTheyAre(c.role).label}</div>
                         <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
                           <span className={c.email ? 'text-teal-700' : 'text-gray-400'}>{c.email ? '✓ email' : 'no email'}</span>
                           <span className={c.phone ? 'text-teal-700' : 'text-gray-400'}>{c.phone ? '✓ phone' : 'no phone'}</span>

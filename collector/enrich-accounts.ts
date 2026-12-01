@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { RETAIL_DIVISIONS } from '../src/lib/divisions.ts';
 import { SERVICE_LINE_NAMES } from '../src/lib/serviceLines.ts';
 import { priorityForScore } from '../src/lib/icp.ts';
+import { loadParameters, parameterGuide, weightedScore, type Parameter } from './scoring.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
@@ -16,9 +17,10 @@ const LIMIT = Number(process.env.ACCOUNT_LIMIT || 20);
 interface Profile {
   website: string; retail_division: string; annual_revenue: string; employee_size: string; headquarters: string;
   locations: string; gcc_status: string; hiring_qa: string; fit_score: number; score_reason: string;
-  score_improvement: string; service_line: string; sources: string[];
+  score_improvement: string; service_line: string; sources: string[]; ratings?: Record<string, number | null>;
 }
 
+let PARAMS: Parameter[] = [];
 const PROMPT = (company: string, hint: string) => `Research the company "${company}" (${hint}) on the web and fill in its profile for AlgoShack's sales team.
 AlgoShack sells algoQA, an AI-augmented autonomous quality engineering platform (test automation, self-healing tests, regression intelligence) plus quality engineers, to retail and digital-commerce companies in India and the USA that build their own software (web, apps, POS, store systems, e-commerce).
 
@@ -31,13 +33,15 @@ Fields:
 - locations: one short line on where it operates (countries, store count, main offices, any India tech centre), or "".
 - gcc_status: "GCC" if the company runs a global capability centre / technology centre in India for a parent outside India (or is such a centre), "Non-GCC" otherwise, "" if unclear.
 - hiring_qa: "Yes" if you find current job openings for QA, test automation, SDET or quality engineering roles at the company, "No" if you checked its careers page or job listings and found none, "" if you could not check.
-- fit_score: 0-100, how promising the company is for algoQA: builds its own software at scale (apps, e-commerce, POS, store systems) and releases often; size (200+ employees best); India or USA presence; recent digital or technology change; QA hiring. Low for companies that only resell, have no in-house software, or are not retail/commerce.
+- ratings: rate each scoring parameter below 0-10 from what you found (10 = strongly present), null if you found nothing about it:
+${parameterGuide(PARAMS)}
+- fit_score: 0-100 overall (it is recalculated from your ratings with the team's weights). Low for companies that only resell, have no in-house software, or are not retail/commerce.
 - score_reason: one short sentence on the 2-3 facts that drove the score.
 - score_improvement: one short sentence on what the sales team should find out or do next to strengthen the lead.
 - service_line: the best match from ${SERVICE_LINE_NAMES.map(s => `"${s}"`).join(', ')}.
 - sources: the URLs of the pages you used.
 Rules: only facts from pages you found; never guess numbers; "" when not found.
-End your reply with one line of JSON and nothing after it: {"website": "", "retail_division": "", "annual_revenue": "", "employee_size": "", "headquarters": "", "locations": "", "gcc_status": "", "hiring_qa": "", "fit_score": 0, "score_reason": "", "score_improvement": "", "service_line": "", "sources": []}`;
+End your reply with one line of JSON and nothing after it: {"website": "", "retail_division": "", "annual_revenue": "", "employee_size": "", "headquarters": "", "locations": "", "gcc_status": "", "hiring_qa": "", "ratings": {${PARAMS.map(p => `"${p.name}": 0`).join(", ")}}, "fit_score": 0, "score_reason": "", "score_improvement": "", "service_line": "", "sources": []}`;
 
 async function research(company: string, hint: string): Promise<Profile | null> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: PROMPT(company, hint) }];
@@ -58,6 +62,7 @@ async function research(company: string, hint: string): Promise<Profile | null> 
   return null;
 }
 
+PARAMS = await loadParameters(db);
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 const { data: opps, error } = await db.from('opportunities')
   .select('id, company, company_website, company_domain, trigger, fit, priority, signal_id, account_type, enriched_at, signal:signals(fit_score)')
@@ -68,27 +73,30 @@ const todo = (opps as unknown as Opp[]).filter(o => only.length ? only.includes(
 console.log(`Open accounts: ${opps.length} · to look up now: ${todo.length}`);
 
 let done = 0, failed = 0;
+let hasRatingsColumn = true;
 async function work(o: Opp) {
   try {
     const hint = [o.company_website || o.company_domain, o.account_type === 'Existing client' ? 'an existing AlgoShack client' : '', o.trigger].filter(Boolean).join('; ').slice(0, 300) || 'retail or digital commerce company';
     const p = await research(o.company, hint);
     if (!p) { failed++; console.log(`– ${o.company}: no answer`); return; }
     const pick = (v: unknown, allowed?: readonly string[]) => { const t = typeof v === 'string' ? v.trim() : ''; return allowed && !allowed.includes(t) ? '' : t; };
-    const score = Number.isFinite(p.fit_score) ? Math.max(0, Math.min(100, Math.round(p.fit_score))) : null;
+    const ratings = Object.fromEntries(Object.entries(p.ratings ?? {}).filter(([k, v]) => PARAMS.some(x => x.name === k) && typeof v === 'number').map(([k, v]) => [k, Math.max(0, Math.min(10, Math.round(v as number)))]));
+    const score = weightedScore(ratings, PARAMS) ?? (Number.isFinite(p.fit_score) ? Math.max(0, Math.min(100, Math.round(p.fit_score))) : null);
     const patch: Record<string, unknown> = {
       company_website: pick(p.website) || o.company_website,
       retail_division: pick(p.retail_division, RETAIL_DIVISIONS),
       annual_revenue: pick(p.annual_revenue), employee_size: pick(p.employee_size),
       headquarters: pick(p.headquarters), locations: pick(p.locations),
       gcc_status: pick(p.gcc_status, ['GCC', 'Non-GCC']), hiring_qa: pick(p.hiring_qa, ['Yes', 'No']),
-      fit_score: score, score_reason: pick(p.score_reason), score_improvement: pick(p.score_improvement),
+      fit_score: score, ...(Object.keys(ratings).length && hasRatingsColumn ? { param_ratings: ratings } : {}), score_reason: pick(p.score_reason), score_improvement: pick(p.score_improvement),
       profile_sources: (Array.isArray(p.sources) ? p.sources : []).filter(u => /^https?:\/\//.test(u)).slice(0, 8).join('\n'),
       enriched_at: new Date().toISOString(),
     };
     if (!o.fit && pick(p.service_line, SERVICE_LINE_NAMES)) patch.fit = pick(p.service_line, SERVICE_LINE_NAMES);
     // Accounts without a news signal (e.g. uploaded clients) take their priority from this score.
     if (o.signal?.fit_score == null && score != null) patch.priority = priorityForScore(score);
-    const { error: e } = await db.from('opportunities').update(patch).eq('id', o.id);
+    let { error: e } = await db.from('opportunities').update(patch).eq('id', o.id);
+    if (e && /param_ratings/.test(e.message)) { hasRatingsColumn = false; delete patch.param_ratings; ({ error: e } = await db.from('opportunities').update(patch).eq('id', o.id)); }
     if (e) throw new Error(e.message);
     done++;
     console.log(`✓ ${o.company}: ${[patch.retail_division, patch.annual_revenue, patch.employee_size, patch.headquarters, patch.gcc_status, patch.hiring_qa && `QA hiring ${patch.hiring_qa}`, `score ${score}`].filter(Boolean).join(' · ')}`);

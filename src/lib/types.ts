@@ -118,6 +118,8 @@ export interface Contact {
   do_not_contact?: boolean;
   phone_status?: string;
   agency_sent_at?: string | null;
+  stage?: string;
+  campaign_status?: string;
   created_by: string | null;
   created_at: string;
   updated_at: string;

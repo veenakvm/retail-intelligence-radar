@@ -112,3 +112,34 @@ export const DIVISION_VALUE: DivisionValue[] = [
 ];
 
 export const valueFor = (division?: string | null) => DIVISION_VALUE.find(d => d.division === division) ?? null;
+
+/** The email campaign: a first email and up to four follow-ups, each with its own job. */
+export interface SequenceStep { step: number; day: number; name: string; goal: string; guidance: string; words: string }
+export const EMAIL_SEQUENCE: SequenceStep[] = [
+  { step: 1, day: 0, name: 'First email', words: '60-90 words',
+    goal: 'Earn a reply by showing you understand their situation.',
+    guidance: 'Line 1: their news or situation. Line 2: the release or testing risk it usually creates in their retail division. Line 3: what algoQA does about exactly that, with one "up to" proof point. Line 4: one easy question they can answer in a line. No links, no attachments, no meeting request.' },
+  { step: 2, day: 3, name: 'Follow-up 1 · new angle', words: '40-60 words',
+    goal: 'A short nudge that adds something new, not "just checking in".',
+    guidance: 'Reply in the same thread (subject "Re: ..."). Open with a different, specific pain for their division (from the division value) and one different proof point. End with a yes/no question.' },
+  { step: 3, day: 7, name: 'Follow-up 2 · useful idea', words: '60-90 words',
+    goal: 'Give value before asking: a practical idea they can use even without AlgoShack.',
+    guidance: 'Share one practical idea for their situation, e.g. running only the tests a change affects before a sale, or tracing every test to a requirement. Offer a one-page checklist or a 20-minute review of their current regression. Soft ask.' },
+  { step: 4, day: 14, name: 'Follow-up 3 · proof and a small start', words: '50-80 words',
+    goal: 'Build trust and lower the risk of saying yes.',
+    guidance: 'Use credibility facts (8+ years, 250+ enterprise engagements, #2 globally among 1,000+ test automation companies, G2 4.9, runs on-premises, no lock-in, scripts stay in your framework). Propose a small start: a pilot on one app or journey. Ask who the right person is if it is not them.' },
+  { step: 5, day: 21, name: 'Follow-up 4 · polite close', words: '30-50 words',
+    goal: 'Close the loop respectfully; break-up emails often get the most replies.',
+    guidance: 'Say this is the last note, restate the one-line value, and leave the door open ("If testing speed becomes a priority before your next big release, I am happy to help"). No guilt, no pressure.' },
+];
+
+/** How the team runs the campaign. Shown on the Email campaign page. */
+export const EMAIL_PLAYBOOK = [
+  { title: 'Who to include', text: 'Accounts with a fit score of 51+ (High priority). Per account, 1–3 people: the decision maker, the engineering or QA buyer and the champion. Only people with a verified work email who are not marked "do not contact".' },
+  { title: 'Personalise every first email', text: 'Use their news, their retail division’s typical pain and one proof point. Generic emails are what got no replies so far. The drafts do this; read and adjust each one before sending.' },
+  { title: 'Timing', text: 'Send Tuesday to Thursday, 9–11 am in their time zone. Follow-ups on day 3, 7, 14 and 21, in the same email thread. Stop the moment someone replies.' },
+  { title: 'Stagger within an account', text: 'Start with the champion or engineering buyer; email the decision maker 2–3 days later with a different angle. Never send the same email to several people at one company.' },
+  { title: 'Protect deliverability', text: 'Send from a real person’s mailbox, at most 30–50 new emails a day per mailbox, plain text, no attachments and no links in the first email. Warm up any new sending domain for 2–3 weeks first.' },
+  { title: 'Stay compliant', text: 'Business contacts only, an opt-out line in every email, and honour opt-outs immediately (mark "do not contact"). India’s DPDP Act and the US CAN-SPAM Act apply.' },
+  { title: 'Measure weekly', text: 'Track replies, positive responses and meetings booked in the Weekly Report. Aim for a 5–10% reply rate on well-targeted lists; if lower, change the first line and the question, not the volume.' },
+];

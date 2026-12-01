@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Activity, BarChart3, BookOpen, ChevronDown, Contact as ContactIcon, Database, FileBarChart, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, ChevronDown, Contact as ContactIcon, Database, ExternalLink, FileBarChart, Mail, Map as MapIcon, SlidersHorizontal, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { isConfigured, supabase } from './lib/supabase';
 import { ToastProvider, Spinner } from './components/ui';
 import Login, { SetPassword } from './views/Login';
@@ -12,8 +12,10 @@ import Sources from './views/Sources';
 import Contacts from './views/Contacts';
 import ServiceLines from './views/ServiceLines';
 import WeeklyReport from './views/WeeklyReport';
+import Campaign from './views/Campaign';
+import ScoringParameters from './views/ScoringParameters';
 
-export type View = 'home' | 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report';
+export type View = 'home' | 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report' | 'campaign' | 'scoring' | 'blueprint';
 
 // The sidebar follows the sales motion: catch the signal → build the pipeline → reach out and win → report.
 export type NavGroup = 'start' | 'signal' | 'pipeline' | 'win' | 'report' | 'admin';
@@ -26,15 +28,18 @@ export const GROUPS: { id: NavGroup; num?: string; title: string; dot: string; h
   { id: 'admin', title: 'Admin', dot: 'bg-slate-400' },
 ];
 
-const NAV: { id: View; label: string; icon: LucideIcon; group: NavGroup }[] = [
+const NAV: { id: View; label: string; icon: LucideIcon; group: NavGroup; href?: string }[] = [
   { id: 'home', label: 'Overview', icon: LayoutDashboard, group: 'start' },
   { id: 'feed', label: 'Intelligence Radar', icon: Activity, group: 'signal' },
   { id: 'assistant', label: 'AI Research Assistant', icon: Sparkles, group: 'signal' },
   { id: 'pipeline', label: 'Opportunity Pipeline', icon: Target, group: 'pipeline' },
   { id: 'contacts', label: 'Contacts', icon: ContactIcon, group: 'pipeline' },
   { id: 'services', label: 'Our product that can help your growth', icon: BookOpen, group: 'win' },
+  { id: 'blueprint', label: 'algoQA Retail Blueprint', icon: MapIcon, group: 'win', href: 'https://veenakvm.github.io/algoqa-retail-blueprint/' },
+  { id: 'campaign', label: 'Email campaign', icon: Mail, group: 'win' },
   { id: 'report', label: 'Weekly Report', icon: FileBarChart, group: 'report' },
   { id: 'sources', label: 'Data Sources & Health', icon: Database, group: 'admin' },
+  { id: 'scoring', label: 'Scoring parameters', icon: SlidersHorizontal, group: 'admin' },
 ];
 
 // Invite and password-reset links land here with type=invite / type=recovery in the URL hash.
@@ -135,6 +140,12 @@ export default function App() {
           const item = (n: typeof NAV[number]) => {
             const Icon = n.icon;
             const on = n.id === view;
+            if (n.href) return (
+              <a key={n.id} href={n.href} target="_blank" rel="noreferrer"
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-navy-200 hover:bg-navy-600 hover:text-white">
+                <Icon className="h-4 w-4 shrink-0" /> <span className="flex-1">{n.label}</span> <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+              </a>
+            );
             return (
               <button key={n.id} onClick={() => go(n.id)} aria-current={on ? 'page' : undefined}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${on ? 'bg-navy-600 text-white' : 'text-navy-200 hover:bg-navy-600 hover:text-white'}`}>
@@ -228,6 +239,8 @@ export default function App() {
             {view === 'assistant' && <Assistant />}
             {view === 'sources' && <Sources />}
             {view === 'report' && <WeeklyReport />}
+            {view === 'campaign' && <Campaign />}
+            {view === 'scoring' && <ScoringParameters />}
           </div>
         </main>
       </div>

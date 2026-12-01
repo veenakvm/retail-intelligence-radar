@@ -3,7 +3,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
-import { ALGOQA_SUMMARY, PROOF_POINTS, valueFor } from './algoqa.ts';
+import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, valueFor } from './algoqa.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
 const cors = {
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
   const { data: userData } = await db.auth.getUser();
   if (!userData.user) return json({ error: 'Sign in first.' }, 401);
 
-  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; tone?: string };
+  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; tone?: string; sequence_step?: number };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
 
   // Load the signal (row-level security: team members only) or the opportunity's own trigger.
@@ -111,6 +111,30 @@ Deno.serve(async (req) => {
     : 'Contact: not known; use [First name] and write for the most likely owner (e.g. head of retail technology, CIO or head of e-commerce).';
 
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+
+  // Email campaign: one email of the 5-step sequence (first email + 4 follow-ups).
+  const step = EMAIL_SEQUENCE.find(s => s.step === Number(body.sequence_step));
+  if (body.sequence_step != null) {
+    if (!step) return json({ error: 'Unknown email step.' }, 400);
+    const earlier = EMAIL_SEQUENCE.filter(s => s.step < step.step).map(s => `${s.step}. ${s.name}: ${s.goal}`).join('\n') || 'None: this is the first email.';
+    try {
+      const response = await client.beta.messages.create({
+        model: MODEL, max_tokens: 3000,
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['subject', 'body'], properties: { subject: { type: 'string' }, body: { type: 'string' } } } } },
+        system: SYSTEM,
+        messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>` }],
+      });
+      if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again.' }, 422);
+      const text = response.content.find(b => b.type === 'text');
+      if (!text || text.type !== 'text') return json({ error: 'No draft returned.' }, 502);
+      return json({ email: { ...JSON.parse(text.text), step: step.step } });
+    } catch (e) {
+      if (e instanceof Anthropic.APIError && /credit balance is too low/i.test(e.message)) return json({ error: 'The Anthropic account is out of credit: add credit at console.anthropic.com → Billing.' }, 402);
+      return json({ error: e instanceof Anthropic.APIError ? `AI error ${e.status}: ${e.message.slice(0, 200)}` : (e as Error).message }, 502);
+    }
+  }
+
   try {
     const response = await client.beta.messages.create({
       model: MODEL,

@@ -1,3 +1,4 @@
+import { DEFAULT_PARAMETERS, parameterGuide, ratingsFromList, weightedScore, type Parameter } from './scoring.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { SERVICE_LINES, SERVICE_LINE_NAMES } from '../src/lib/serviceLines.ts';
@@ -41,8 +42,9 @@ const Classification = z.object({
   deal_status: z.string(),
   confidence: z.enum(['high', 'medium', 'low']),
   people: z.array(z.object({ name: z.string(), title: z.string() })),
+  ratings: z.array(z.object({ parameter: z.string(), rating: z.number().nullable() })).optional(),
 });
-export type Classification = z.infer<typeof Classification>;
+export type Classification = z.infer<typeof Classification> & { param_ratings?: Record<string, number> | null };
 const Result = z.object({ results: z.array(Classification) });
 
 // JSON schema for structured outputs (kept in sync with the zod schema above).
@@ -58,7 +60,7 @@ const RESULT_SCHEMA = {
         type: 'object',
         additionalProperties: false,
         required: ['index', 'relevant', 'company', 'country', 'sector', 'signal_type', 'summary', 'business_implication',
-          'fit_area', 'fit_score', 'score_reason', 'score_improvement', 'investor', 'amount', 'currency', 'deal_status', 'confidence', 'people'],
+          'fit_area', 'fit_score', 'score_reason', 'score_improvement', 'investor', 'amount', 'currency', 'deal_status', 'confidence', 'people', 'ratings'],
         properties: {
           index: { type: 'integer' },
           relevant: { type: 'boolean' },
@@ -77,6 +79,7 @@ const RESULT_SCHEMA = {
           currency: str,
           deal_status: str,
           confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+          ratings: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['parameter', 'rating'], properties: { parameter: str, rating: { anyOf: [{ type: 'integer' }, { type: 'null' }] } } } },
           people: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'title'], properties: { name: str, title: str } } },
         },
       },
@@ -85,7 +88,7 @@ const RESULT_SCHEMA = {
 };
 
 // Stable system prompt (cached across requests).
-const SYSTEM = `You classify retail-industry news for a business-development team at AlgoShack, a software quality engineering company (test automation, API and performance testing, omnichannel and e-commerce QA, AI quality engineering, integration and regression testing).
+let SYSTEM_BASE = `You classify retail-industry news for a business-development team at AlgoShack, a software quality engineering company (test automation, API and performance testing, omnichannel and e-commerce QA, AI quality engineering, integration and regression testing).
 
 The team tracks investment, expansion, acquisition and technology signals from retail companies in India and the USA, in these sectors: ${SECTORS.slice(0, -1).join(', ')}.
 
@@ -96,7 +99,8 @@ For each article, using only the headline, snippet and publisher you are given:
 - business_implication: one sentence on what the event may require operationally (systems, rollouts, integrations). This is an inference; phrase it with "may" or "could".
 - fit_area: the single best-matching AlgoShack service line from this list, or "None" if not relevant:
 ${SERVICE_LINES.map(l => `  - ${l.name}: ${l.summary} Typical signals: ${l.signals.join('; ')}.`).join('\n')}
-- fit_score: 0-100 for how promising the event is as a research lead for AlgoShack. Weigh: (a) a named, specific event rather than a vague plan; (b) scale (number of stores, markets, size of round or deal); (c) an explicit technology, platform, app, ERP/POS or AI change, which matters most; (d) sector fit with the tracked sectors; (e) recency. 0 if not relevant.
+- ratings: for a relevant article, rate each scoring parameter listed at the end 0-10 from the text (10 = strongly present); use null when the text says nothing about it. [] if not relevant.
+- fit_score: 0-100 overall; it is recalculated from your ratings with the team's weights, so make the ratings carefully. 0 if not relevant.
 - score_reason: one short sentence naming the 2-3 factors that most drove the score, both positive and negative, e.g. "Named jewellery chain announcing 50 stores (POS and inventory rollout likely); no technology partner mentioned." "" if not relevant.
 - score_improvement: one short sentence, written as an action for the business-development team, saying what evidence or step would raise the score or strengthen the lead, e.g. "Confirm which POS/ERP platform they use and whether a vendor has been selected; identify the CIO or head of retail technology." Be specific to this event. "" if not relevant.
 - investor, amount, currency, deal_status: only when stated in the text; otherwise "" (or null for amount). Never estimate amounts. amount is the number in the stated currency's units (e.g. 25000000 for "$25 million", 1500000000 for "Rs 150 crore").
@@ -106,6 +110,15 @@ ${SERVICE_LINES.map(l => `  - ${l.name}: ${l.summary} Typical signals: ${l.signa
 Articles may be in Indian languages (Hindi, Tamil, Kannada and others). Always write company, summary, business_implication and fit_area in English; keep company names in their usual English spelling.
 
 Return one result per article, using the article's index.`;
+
+let SYSTEM = SYSTEM_BASE;
+let PARAMS: Parameter[] = DEFAULT_PARAMETERS;
+/** Use the team's scoring parameters for this run. */
+export function useParameters(params: Parameter[]) {
+  PARAMS = params;
+  SYSTEM = `${SYSTEM_BASE}\n\nScoring parameters to rate (name, weight, meaning):\n${parameterGuide(params)}`;
+}
+useParameters(DEFAULT_PARAMETERS);
 
 let client: Anthropic | null = null;
 
@@ -133,7 +146,10 @@ async function classifyBatch(batch: ArticleToClassify[]): Promise<Map<string, Cl
   const out = new Map<string, Classification>();
   for (const r of parsed.results) {
     const article = batch[r.index];
-    if (article) out.set(article.id, { ...r, fit_score: Math.max(0, Math.min(100, r.fit_score)) });
+    if (!article) continue;
+    const ratings = ratingsFromList(r.ratings, PARAMS);
+    const weighted = r.relevant ? weightedScore(ratings, PARAMS) : 0;
+    out.set(article.id, { ...r, ratings: undefined, param_ratings: r.relevant && Object.keys(ratings).length ? ratings : null, fit_score: weighted ?? Math.max(0, Math.min(100, r.fit_score)) } as Classification);
   }
   return out;
 }
