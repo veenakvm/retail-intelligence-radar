@@ -30,7 +30,7 @@ Fields:
 - annual_revenue: latest annual revenue as published, with currency and year (e.g. "₹2,340 crore (FY25)", "$1.2B (2024)"), or "" if not found.
 - employee_size: employee count or range as published (e.g. "about 5,000", "1,001–5,000"), or "".
 - headquarters: city and country of the head office, or "".
-- locations: one short line on where it operates (countries, store count, main offices, any India tech centre), or "".
+- locations: every location where the company exists, as a list separated by "; ": each country it operates in, and within each the states or cities where it has stores, offices, warehouses or technology/R&D centres, with counts where published (e.g. "India: Kerala, Karnataka (Bengaluru tech centre), Tamil Nadu, Maharashtra; UAE: Dubai, Abu Dhabi; USA: New Jersey; 350+ stores in 13 countries"). "" if not found.
 - gcc_status: "GCC" if the company runs a global capability centre / technology centre in India for a parent outside India (or is such a centre), "Non-GCC" otherwise, "" if unclear.
 - hiring_qa: "Yes" if you find current job openings for QA, test automation, SDET or quality engineering roles at the company, "No" if you checked its careers page or job listings and found none, "" if you could not check.
 - ratings: rate each scoring parameter below 0-10 from what you found (10 = strongly present), null if you found nothing about it:
@@ -43,8 +43,12 @@ ${parameterGuide(PARAMS)}
 Rules: only facts from pages you found; never guess numbers; "" when not found.
 End your reply with one line of JSON and nothing after it: {"website": "", "retail_division": "", "annual_revenue": "", "employee_size": "", "headquarters": "", "locations": "", "gcc_status": "", "hiring_qa": "", "ratings": {${PARAMS.map(p => `"${p.name}": 0`).join(", ")}}, "fit_score": 0, "score_reason": "", "score_improvement": "", "service_line": "", "sources": []}`;
 
+const LOCATIONS_ONLY = !!process.env.LOCATIONS_ONLY;
+const LOCATIONS_PROMPT = (company: string, hint: string) => `List every location where the company "${company}" (${hint}) exists: each country it operates in, and within each country the states or cities where it has stores, offices, warehouses, factories or technology/R&D centres, with counts where published (e.g. number of stores per country). Also give its headquarters (city, country). Use the company website (store locator, about, investor pages), annual reports and news. Only facts from pages you found.
+End your reply with one line of JSON and nothing after it: {"headquarters": "City, Country", "locations": "Country: city, city (n stores); Country: ...; total ...", "sources": []}`;
+
 async function research(company: string, hint: string): Promise<Profile | null> {
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: PROMPT(company, hint) }];
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: LOCATIONS_ONLY ? LOCATIONS_PROMPT(company, hint) : PROMPT(company, hint) }];
   for (let turn = 0; turn < 4; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 5000,
@@ -55,7 +59,7 @@ async function research(company: string, hint: string): Promise<Profile | null> 
     });
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
-    const at = text.search(/\{\s*"website"/);
+    const at = LOCATIONS_ONLY ? text.search(/\{\s*"headquarters"/) : text.search(/\{\s*"website"/);
     if (at < 0) return null;
     try { return JSON.parse(text.slice(at).replace(/```\s*$/, '').trim()) as Profile; } catch { return null; }
   }
@@ -69,7 +73,7 @@ const { data: opps, error } = await db.from('opportunities')
   .neq('stage', 'Closed').order('created_at', { ascending: false });
 if (error) throw new Error(error.message);
 type Opp = { id: string; company: string; company_website: string; company_domain: string; trigger: string; fit: string; priority: string; signal_id: string | null; account_type: string; enriched_at: string | null; signal: { fit_score: number | null } | null };
-const todo = (opps as unknown as Opp[]).filter(o => only.length ? only.includes(o.company.toLowerCase()) : !o.enriched_at).slice(0, LIMIT);
+const todo = (opps as unknown as Opp[]).filter(o => only.length ? only.includes(o.company.toLowerCase()) : LOCATIONS_ONLY ? true : !o.enriched_at).slice(0, LIMIT);
 console.log(`Open accounts: ${opps.length} · to look up now: ${todo.length}`);
 
 let done = 0, failed = 0;
@@ -79,6 +83,18 @@ async function work(o: Opp) {
     const hint = [o.company_website || o.company_domain, o.account_type === 'Existing client' ? 'an existing AlgoShack client' : '', o.trigger].filter(Boolean).join('; ').slice(0, 300) || 'retail or digital commerce company';
     const p = await research(o.company, hint);
     if (!p) { failed++; console.log(`– ${o.company}: no answer`); return; }
+    if (LOCATIONS_ONLY) {
+      const loc = typeof p.locations === 'string' ? p.locations.trim() : '';
+      const hq = typeof p.headquarters === 'string' ? p.headquarters.trim() : '';
+      if (!loc && !hq) { console.log(`– ${o.company}: no locations found`); return; }
+      const patch: Record<string, unknown> = {};
+      if (loc) patch.locations = loc;
+      if (hq) patch.headquarters = hq;
+      const { error: le } = await db.from('opportunities').update(patch).eq('id', o.id);
+      if (le) throw new Error(le.message);
+      done++; console.log(`✓ ${o.company}: ${hq} · ${loc.slice(0, 160)}`);
+      return;
+    }
     const pick = (v: unknown, allowed?: readonly string[]) => { const t = typeof v === 'string' ? v.trim() : ''; return allowed && !allowed.includes(t) ? '' : t; };
     const ratings = Object.fromEntries(Object.entries(p.ratings ?? {}).filter(([k, v]) => PARAMS.some(x => x.name === k) && typeof v === 'number').map(([k, v]) => [k, Math.max(0, Math.min(10, Math.round(v as number)))]));
     const score = weightedScore(ratings, PARAMS) ?? (Number.isFinite(p.fit_score) ? Math.max(0, Math.min(100, Math.round(p.fit_score))) : null);

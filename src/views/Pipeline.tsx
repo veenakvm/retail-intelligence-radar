@@ -265,7 +265,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   </td>
                   <td className="td max-w-[160px] text-xs">{o.annual_revenue || <Dash o={o} />}</td>
                   <td className="td max-w-[130px] text-xs">{o.employee_size || <Dash o={o} />}</td>
-                  <td className="td max-w-[230px] text-xs">{o.headquarters ? <b className="font-semibold">{o.headquarters}</b> : <Dash o={o} />}{o.locations && <div className="mt-0.5 text-[11px] text-gray-500">{o.locations}</div>}</td>
+                  <td className="td max-w-[230px] text-xs">{o.headquarters ? <b className="font-semibold">{o.headquarters}</b> : <Dash o={o} />}{o.locations && <LocationList text={o.locations} />}</td>
                   <td className="td text-xs">{o.gcc_status ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.gcc_status === 'GCC' ? 'bg-sky-50 text-sky-700' : 'bg-gray-100 text-gray-600'}`}>{o.gcc_status}</span> : <Dash o={o} />}</td>
                   <td className="td text-xs">{o.hiring_qa ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.hiring_qa === 'Yes' ? 'bg-teal-50 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>{o.hiring_qa}</span> : <Dash o={o} />}</td>
                   <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} />
@@ -303,6 +303,19 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
 /** The account's fit score: from its news signal, or from the account lookup (e.g. uploaded clients). */
 const scoreOf = (o: Opportunity) => o.signal?.fit_score ?? o.fit_score ?? null;
+/** All locations, one country per line; long lists fold behind "show all". */
+function LocationList({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const parts = text.split(/;\s*/).map(x => x.trim()).filter(Boolean);
+  const shown = all ? parts : parts.slice(0, 4);
+  return (
+    <ul className="mt-0.5 space-y-0.5 text-[11px] text-gray-600">
+      {shown.map((p, i) => <li key={i}>{p}</li>)}
+      {parts.length > 4 && <li><button className="text-brand-600 hover:underline" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${parts.length}`}</button></li>}
+    </ul>
+  );
+}
+
 /** Empty profile cell: "looking up…" until the account has been researched. */
 function Dash({ o }: { o: Opportunity }) {
   return o.enriched_at ? <span className="text-gray-300">—</span> : <span className="text-[10px] italic text-gray-400">to be looked up</span>;
@@ -480,7 +493,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
               <div><label className="label">Annual revenue</label><input className="field" value={form.annual_revenue} onChange={e => setForm({ ...form, annual_revenue: e.target.value })} placeholder="e.g. ₹2,340 crore (FY25)" /></div>
               <div><label className="label">Employee size</label><input className="field" value={form.employee_size} onChange={e => setForm({ ...form, employee_size: e.target.value })} placeholder="e.g. 1,001–5,000" /></div>
               <div><label className="label">Headquarters</label><input className="field" value={form.headquarters} onChange={e => setForm({ ...form, headquarters: e.target.value })} placeholder="City, country" /></div>
-              <div className="sm:col-span-2"><label className="label">Locations</label><input className="field" value={form.locations} onChange={e => setForm({ ...form, locations: e.target.value })} placeholder="Countries, stores, offices, India tech centre" /></div>
+              <div className="sm:col-span-2"><label className="label">Locations (all, separated by “;”)</label><textarea className="field min-h-[80px]" value={form.locations} onChange={e => setForm({ ...form, locations: e.target.value })} placeholder="India: Kerala, Karnataka (Bengaluru tech centre); UAE: Dubai; USA: New Jersey" /></div>
               <div><label className="label">GCC / Non-GCC</label><select className="field" value={form.gcc_status} onChange={e => setForm({ ...form, gcc_status: e.target.value })}><option value="">Not known</option><option>GCC</option><option>Non-GCC</option></select></div>
               <div><label className="label">Hiring for QA</label><select className="field" value={form.hiring_qa} onChange={e => setForm({ ...form, hiring_qa: e.target.value })}><option value="">Not known</option><option>Yes</option><option>No</option></select></div>
             </div>

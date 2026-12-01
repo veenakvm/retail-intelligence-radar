@@ -6,6 +6,10 @@ on:
       limit:
         description: 'How many accounts to look up in this run'
         default: '20'
+      locations_only:
+        description: 'Only refresh headquarters and the full list of locations'
+        type: boolean
+        default: false
       only:
         description: 'Optional: only these companies (comma-separated), looked up again'
         default: ''
@@ -29,6 +33,7 @@ jobs:
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           ACCOUNT_LIMIT: ${{ inputs.limit || '20' }}
           ONLY: ${{ inputs.only }}
+          LOCATIONS_ONLY: ${{ inputs.locations_only && '1' || '' }}
       # New accounts also get their key people looked up.
       - run: npx tsx collector/find-icp-people.ts
         continue-on-error: true
