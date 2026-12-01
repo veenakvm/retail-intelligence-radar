@@ -2,6 +2,7 @@
 // linkedin.com (LinkedIn itself is never read). Saved contacts get the link on their contact record;
 // people named in the news get it stored next to their name. Every link is a suggestion to check.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
@@ -27,6 +28,7 @@ async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['linkedin.com'] }],
       messages,
     });
+    await recordUsage(res, 'LinkedIn profile search', t.name + ' · ' + t.company);
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     const m = text.match(/\{[^{}]*"url"[^{}]*\}\s*$/);

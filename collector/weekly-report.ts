@@ -2,6 +2,7 @@
 // recommended actions and LinkedIn post ideas from the week's signals. Stored in weekly_reports;
 // emailed when RESEND_API_KEY and REPORT_RECIPIENTS are set.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -63,6 +64,7 @@ if (process.env.ANTHROPIC_API_KEY) {
       system: 'You write the weekly pipeline report for the business-development team of AlgoShack, a QA and test-automation company selling to retailers in India and the USA. Use only the numbers and facts given; never invent figures. Plain, concise English.',
       messages: [{ role: 'user', content: `Week starting ${weekStart}.\n\n<stats>\n${JSON.stringify(stats, null, 1)}\n</stats>\n\n<signals_this_week>\n${(signals ?? []).slice(0, 60).map(s => `- [${s.signal_type}, ${s.sector}, ${s.country}, fit ${s.fit_score}] ${s.company}: ${s.summary ?? s.title}`).join('\n')}\n</signals_this_week>\n\n<competitor_news>\n${(comp ?? []).slice(0, 20).map(c => `- ${c.competitor}: ${c.title}`).join('\n')}\n</competitor_news>\n\nWrite: a one-line headline; a 3-4 sentence summary; up to 5 highlights; items needing attention (stalled deals, losses); 3-5 recommended actions for next week; and 3 LinkedIn post ideas for AlgoShack thought leadership drawn from this week's retail trends (hook + 2-3 sentence outline, no client names).` }],
     });
+    await recordUsage(r, 'Weekly report');
     if (r.stop_reason !== 'refusal') {
       const text = r.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
       report = JSON.parse(text);

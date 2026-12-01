@@ -3,7 +3,7 @@ name: Deploy AI functions
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/**', 'src/lib/serviceLines.ts', 'src/lib/icp.ts', 'src/lib/algoqa.ts']
+    paths: ['supabase/functions/**', 'src/lib/serviceLines.ts', 'src/lib/icp.ts', 'src/lib/algoqa.ts', 'src/lib/aiPricing.ts']
   workflow_dispatch:
 
 jobs:
@@ -25,6 +25,7 @@ jobs:
           supabase secrets set --yes --project-ref "$PROJECT_REF" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" RADAR_SERVICE_KEY="$RADAR_SERVICE_KEY"
           if [ -n "$APOLLO_API_KEY" ]; then supabase secrets set --yes --project-ref "$PROJECT_REF" APOLLO_API_KEY="$APOLLO_API_KEY"; fi
           # The function checks the signed-in user itself (works with new Supabase keys).
+          for f in ask outreach workflows; do cp src/lib/aiPricing.ts supabase/functions/$f/aiPricing.ts; done
           supabase functions deploy ask --yes --project-ref "$PROJECT_REF" --no-verify-jwt
           # The outreach function shares the service-line definitions with the web app.
           cp src/lib/serviceLines.ts supabase/functions/outreach/serviceLines.ts

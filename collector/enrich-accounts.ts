@@ -3,6 +3,7 @@
 // fit score with reason and next step (used as the account's score when it did not come from a news signal,
 // e.g. existing clients uploaded from a spreadsheet). Every value comes from a page found by the search.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { RETAIL_DIVISIONS } from '../src/lib/divisions.ts';
 import { SERVICE_LINE_NAMES } from '../src/lib/serviceLines.ts';
@@ -57,6 +58,7 @@ async function research(company: string, hint: string): Promise<Profile | null> 
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
       messages,
     });
+    await recordUsage(res, 'Account lookup (web search)', company);
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     const at = LOCATIONS_ONLY ? text.search(/\{\s*"headquarters"/) : text.search(/\{\s*"website"/);

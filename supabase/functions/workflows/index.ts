@@ -7,6 +7,7 @@
 // serviceLines.ts is copied next to this file from src/lib by the deploy workflow.
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { usageRow } from './aiPricing.ts';
 import { toServiceLine } from './serviceLines.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
@@ -123,6 +124,7 @@ Deno.serve(async (req) => {
       system: COMPANY,
       messages: [{ role: 'user', content: `<facts>\n${facts}\n</facts>\n\n${task}` }],
     });
+    await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, `Pipeline AI: ${action.replace(/_/g, ' ')}`, String(opp.company)), source: 'app' });
     if (response.stop_reason === 'refusal') return json({ error: 'The AI could not do this one. Try again.' }, 422);
     const text = response.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     const result = schema ? JSON.parse(text) : text;

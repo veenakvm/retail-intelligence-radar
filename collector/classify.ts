@@ -1,5 +1,6 @@
 import { DEFAULT_PARAMETERS, parameterGuide, ratingsFromList, weightedScore, type Parameter } from './scoring.ts';
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { z } from 'zod';
 import { SERVICE_LINES, SERVICE_LINE_NAMES } from '../src/lib/serviceLines.ts';
 
@@ -136,6 +137,7 @@ async function classifyBatch(batch: ArticleToClassify[]): Promise<Map<string, Cl
     system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `Classify these ${batch.length} articles.\n\n${lines}` }],
   });
+    await recordUsage(response, 'News scanning and scoring', `${batch.length} articles`);
 
   if (response.stop_reason === 'refusal') throw new Error('Model declined this batch');
   if (response.stop_reason === 'max_tokens') throw new Error('Response cut off (max_tokens)');

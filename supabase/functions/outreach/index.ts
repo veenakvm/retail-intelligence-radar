@@ -2,6 +2,7 @@
 // serviceLines.ts is copied next to this file from src/lib by the deploy workflow.
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { usageRow } from './aiPricing.ts';
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
 import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, valueFor } from './algoqa.ts';
 
@@ -128,6 +129,7 @@ Deno.serve(async (req) => {
         system: SYSTEM,
         messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>` }],
       });
+      await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, `Email campaign: email ${step.step}`, String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });
       if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again.' }, 422);
       const text = response.content.find(b => b.type === 'text');
       if (!text || text.type !== 'text') return json({ error: 'No draft returned.' }, 502);
@@ -151,6 +153,7 @@ Deno.serve(async (req) => {
         content: `Draft outreach for this lead.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
       }],
     });
+    await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, 'Outreach draft', String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });
     if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again or write it from the playbook templates.' }, 422);
     const text = response.content.find(b => b.type === 'text');
     if (!text || text.type !== 'text') return json({ error: 'No draft returned.' }, 502);

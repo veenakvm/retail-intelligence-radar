@@ -2,6 +2,7 @@
 // Deploy: supabase functions deploy ask   (secret: supabase secrets set ANTHROPIC_API_KEY=...)
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { usageRow } from './aiPricing.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
 const cors = {
@@ -97,6 +98,7 @@ Deno.serve(async (req) => {
         { role: 'user', content: [...documents, { type: 'text', text: question }] },
       ],
     });
+    await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, 'AI Research Assistant', question), source: 'app' });
     if (response.stop_reason === 'refusal') {
       return json({ answer: 'The assistant could not answer that question. Try rephrasing it.', sources: [] });
     }

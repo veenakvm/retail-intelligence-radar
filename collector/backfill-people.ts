@@ -1,6 +1,7 @@
 // One-off: pick out the people named in already-scored articles (last DAYS days) without re-scoring them.
 // Articles with no named person are saved as [] so they are not read again.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { MODEL } from './classify.ts';
 
@@ -35,6 +36,7 @@ for (let i = 0; i < rows.length; i += BATCH) {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       messages: [{ role: 'user', content: text }],
     });
+    await recordUsage(res, 'People named in news', `${batch.length} articles`);
     const out = res.content.find(b => b.type === 'text');
     if (res.stop_reason !== 'end_turn' || !out || out.type !== 'text') throw new Error(`stopped: ${res.stop_reason}`);
     const results = JSON.parse(out.text).results as { index: number; people: { name: string; title: string }[] }[];

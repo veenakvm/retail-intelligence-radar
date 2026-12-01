@@ -2,6 +2,7 @@
 // retail and digital commerce) through a web search limited to linkedin.com, and saves them as contacts
 // on the opportunity with their LinkedIn link, marked "found by web search: check". LinkedIn is never read.
 import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { icpMatch, whoTheyAre } from '../src/lib/icp.ts';
 
@@ -51,6 +52,7 @@ async function search(company: string, hint: string): Promise<Person[]> {
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
       messages,
     });
+    await recordUsage(res, 'Key people search (web search)', company);
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     if (process.env.DEBUG) console.log(`  [debug ${company}] ${text.slice(-500).replace(/\n/g, ' ')}`);

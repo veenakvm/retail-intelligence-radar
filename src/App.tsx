@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Activity, BarChart3, BookOpen, ChevronDown, Contact as ContactIcon, Database, ExternalLink, FileBarChart, Mail, Map as MapIcon, SlidersHorizontal, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, ChevronDown, Contact as ContactIcon, Database, ExternalLink, FileBarChart, Mail, Map as MapIcon, SlidersHorizontal, KeyRound, LayoutDashboard, LogOut, Menu, Plus, Receipt, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { isConfigured, supabase } from './lib/supabase';
 import { ToastProvider, Spinner } from './components/ui';
 import Login, { SetPassword } from './views/Login';
@@ -14,8 +14,9 @@ import ServiceLines from './views/ServiceLines';
 import WeeklyReport from './views/WeeklyReport';
 import Campaign from './views/Campaign';
 import ScoringParameters from './views/ScoringParameters';
+import UsageCost from './views/UsageCost';
 
-export type View = 'home' | 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report' | 'campaign' | 'scoring' | 'blueprint';
+export type View = 'home' | 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report' | 'campaign' | 'scoring' | 'usage' | 'blueprint';
 
 // The sidebar follows the sales motion: catch the signal → build the pipeline → reach out and win → report.
 export type NavGroup = 'start' | 'signal' | 'pipeline' | 'win' | 'report' | 'admin';
@@ -40,6 +41,7 @@ const NAV: { id: View; label: string; icon: LucideIcon; group: NavGroup; href?: 
   { id: 'report', label: 'Weekly Report', icon: FileBarChart, group: 'report' },
   { id: 'sources', label: 'Data Sources & Health', icon: Database, group: 'admin' },
   { id: 'scoring', label: 'Scoring parameters', icon: SlidersHorizontal, group: 'admin' },
+  { id: 'usage', label: 'Usage & cost', icon: Receipt, group: 'admin' },
 ];
 
 // Invite and password-reset links land here with type=invite / type=recovery in the URL hash.
@@ -241,6 +243,7 @@ export default function App() {
             {view === 'report' && <WeeklyReport />}
             {view === 'campaign' && <Campaign />}
             {view === 'scoring' && <ScoringParameters />}
+            {view === 'usage' && <UsageCost />}
           </div>
         </main>
       </div>
