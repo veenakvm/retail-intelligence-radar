@@ -30,10 +30,11 @@ const sameEntry = (a: Entry, b: Entry) => a.meetings_booked === b.meetings_booke
 /** The week's numbers, read live; per person when userId is given. */
 function useWeekCounts(start: Date, userId: string | null) {
   const from = start.toISOString(), to = addDays(start, 7).toISOString();
-  return useQuery<{ signals: number; added: number; extracted: number; extractedLabel: string }>(async () => {
+  return useQuery<{ received: number; signals: number; added: number; extracted: number; extractedLabel: string }>(async () => {
     let oq = supabase.from('opportunities').select('id', { count: 'exact', head: true }).gte('created_at', from).lt('created_at', to);
     if (userId) oq = oq.eq('created_by', userId);
-    const [sig, opp] = await Promise.all([
+    const [all, sig, opp] = await Promise.all([
+      supabase.from('signals').select('id', { count: 'exact', head: true }).gte('fetched_at', from).lt('fetched_at', to),
       supabase.from('signals').select('id', { count: 'exact', head: true }).eq('relevant', true).gte('fetched_at', from).lt('fetched_at', to),
       oq,
     ]);
@@ -47,8 +48,8 @@ function useWeekCounts(start: Date, userId: string | null) {
       const list = (ext.data ?? []) as unknown as { opportunity: { owner_id: string | null } | null }[];
       extracted = userId ? list.filter(c => c.opportunity?.owner_id === userId).length : list.length;
     }
-    const error = sig.error ?? opp.error;
-    return { data: error ? null : { signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel }, error };
+    const error = all.error ?? sig.error ?? opp.error;
+    return { data: error ? null : { received: all.count ?? 0, signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel }, error };
   }, [from, userId]);
 }
 
@@ -210,8 +211,9 @@ export default function WeeklyReport() {
         </div>
 
         {counts.error && <ErrorNote message={counts.error} />}
-        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-5 print:grid-cols-5' : 'lg:grid-cols-4 print:grid-cols-4'}`}>
-          {isTeam && <Metric label="New signals" value={counts.loading ? '…' : counts.data?.signals} sub="Relevant retail news collected" />}
+        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-6 print:grid-cols-6' : 'lg:grid-cols-4 print:grid-cols-4'}`}>
+          {isTeam && <Metric label="Total signals received" value={counts.loading ? '…' : counts.data?.received} sub="All news articles collected this week" />}
+          {isTeam && <Metric label="Relevant signals" value={counts.loading ? '…' : counts.data?.signals} sub="Scored as relevant retail leads" />}
           <Metric label="Added to the pipeline" value={counts.loading ? '…' : counts.data?.added} sub={isTeam ? 'New opportunities' : 'Opportunities they added'} />
           <Metric label="Contacts extracted for reach-out" value={counts.loading ? '…' : counts.data?.extracted} sub={counts.data?.extractedLabel} />
           <NumberBox label="Meetings booked" value={form.meetings_booked} onChange={v => setForm({ ...form, meetings_booked: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
