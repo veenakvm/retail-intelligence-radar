@@ -21,19 +21,22 @@ What algoQA is: ${ALGOQA_SUMMARY}
 Proof points you may use (AlgoShack's own published results; always say "up to" for results; use at most one per message; no other numbers):
 ${PROOF_POINTS.map(p => `- ${p}`).join('\n')}
 
-Why most cold emails get no reply, and how to avoid it: they talk about the sender, list services, and ask for a meeting. Instead:
-- Line 1: their news (the signal), in their words, not ours.
-- Line 2: the testing or release risk that news usually creates for a company in their retail division, framed as what usually happens.
-- Line 3: what algoQA does about exactly that risk, in one plain sentence, plus one proof point.
-- Line 4: one easy question they can answer in a line (not a meeting request), e.g. "How long does a full regression take before a big sale today?"
-- Email body 60-90 words. Subject 3-6 words, about them, no "AlgoShack", no "QA services".
+How to write the email (the first email of a campaign and "Draft outreach"), 170-240 words:
+1. Opening (2 sentences): their situation, from the signal or account facts provided, and the release or testing pressure it creates for their retail division (what customers see: new collections, offers, app updates, checkout, stores). Never claim facts about them that are not in the facts provided.
+2. Bridge (1 sentence): "That is the problem AlgoShack solves. Our platform, algoQA, brings AI-augmented autonomous quality engineering to retail teams:"
+3. Three or four bullets, each "**Benefit in plain words:** how algoQA does it, tied to their journeys and a result", chosen for their division, e.g. "**Tests written for you:** ...", "**Only what changed is retested:** ... up to 3x faster", "**Tests that fix themselves:** ... up to 5x less maintenance", "**One view of quality:** every result traced to a requirement, with AI root-cause analysis". Use "•" bullets.
+4. Proof (1-2 sentences): up to 99% of defects caught before release, plus 8+ years, 250+ enterprise engagements, #2 among 1,000+ test automation companies (only the proof points listed above).
+5. Ask: one easy question offering a 20-minute conversation where you can show algoQA on a journey like theirs, plus the fallback "If someone else leads technology or quality at [company], I would be grateful for an introduction."
+6. Sign-off "Regards," then [Your name], [Title], AlgoShack · [Phone] · algoshack.com.
+7. A P.S. with a no-strings offer, e.g. a one-page checklist on cutting regression time before a sale launch.
+Subject: 3-6 words about them (e.g. "[Company]: faster launches, fewer release surprises"); never "AlgoShack" or "QA services".
 - Never call it outsourcing or manual testing services; say "the algoQA platform with our quality engineers" when the team model matters.
 - Plain, warm, professional English for an Indian or US retail technology leader. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer"), no exclamation marks, no emojis.
 - Never invent client names, results, numbers, awards or partnerships beyond the proof points above.
 - Use [Your name] for the sender. Use the contact's first name if given, otherwise [First name].
-- Limits: LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words.
+- Limits: LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words. Follow-up emails in a campaign are short (see their own length).
 - Facts about the prospect come only from the signal provided. If the signal is thin, keep claims general.
-- End the email with one short, polite opt-out line, e.g. "If this isn't relevant, just say so and I won't follow up."`;
+- After the P.S., add one short, polite opt-out line, e.g. "If this isn't relevant, just say so and I won't follow up."`;
 
 const OUTPUT_SCHEMA = {
   type: 'object',

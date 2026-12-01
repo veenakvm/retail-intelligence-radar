@@ -116,9 +116,9 @@ export const valueFor = (division?: string | null) => DIVISION_VALUE.find(d => d
 /** The email campaign: a first email and up to four follow-ups, each with its own job. */
 export interface SequenceStep { step: number; day: number; name: string; goal: string; guidance: string; words: string }
 export const EMAIL_SEQUENCE: SequenceStep[] = [
-  { step: 1, day: 0, name: 'First email', words: '60-90 words',
-    goal: 'Earn a reply by showing you understand their situation.',
-    guidance: 'Line 1: their news or situation. Line 2: the release or testing risk it usually creates in their retail division. Line 3: what algoQA does about exactly that, with one "up to" proof point. Line 4: one easy question they can answer in a line. No links, no attachments, no meeting request.' },
+  { step: 1, day: 0, name: 'First email', words: '170-240 words',
+    goal: 'Earn a reply: show you understand their situation, show what algoQA would change, make it easy to say yes.',
+    guidance: 'Their situation and the release pressure it creates; "That is the problem AlgoShack solves"; 3-4 benefit bullets in plain words tied to their journeys and results; proof (up to 99% of defects caught, 8+ years, 250+ engagements, #2 globally); a 20-minute conversation or an introduction to the right person; a P.S. with a no-strings offer (one-page checklist).' },
   { step: 2, day: 3, name: 'Follow-up 1 · new angle', words: '40-60 words',
     goal: 'A short nudge that adds something new, not "just checking in".',
     guidance: 'Reply in the same thread (subject "Re: ..."). Open with a different, specific pain for their division (from the division value) and one different proof point. End with a yes/no question.' },
@@ -136,7 +136,7 @@ export const EMAIL_SEQUENCE: SequenceStep[] = [
 /** How the team runs the campaign. Shown on the Email campaign page. */
 export const EMAIL_PLAYBOOK = [
   { title: 'Who to include', text: 'Accounts with a fit score of 51+ (High priority). Per account, 1–3 people: the decision maker, the engineering or QA buyer and the champion. Only people with a verified work email who are not marked "do not contact".' },
-  { title: 'Personalise every first email', text: 'Use their news, their retail division’s typical pain and one proof point. Generic emails are what got no replies so far. The drafts do this; read and adjust each one before sending.' },
+  { title: 'Make the first email irresistible', text: 'Open with their situation, not AlgoShack. Turn each capability into a plain benefit with a result (“Tests that fix themselves: up to 5x less maintenance”). Add proof, one easy ask with a fallback (“or introduce me to the right person”), and a P.S. with a free offer. The drafts follow this; check every fact about the prospect before sending.' },
   { title: 'Timing', text: 'Send Tuesday to Thursday, 9–11 am in their time zone. Follow-ups on day 3, 7, 14 and 21, in the same email thread. Stop the moment someone replies.' },
   { title: 'Stagger within an account', text: 'Start with the champion or engineering buyer; email the decision maker 2–3 days later with a different angle. Never send the same email to several people at one company.' },
   { title: 'Protect deliverability', text: 'Send from a real person’s mailbox, at most 30–50 new emails a day per mailbox, plain text, no attachments and no links in the first email. Warm up any new sending domain for 2–3 weeks first.' },
