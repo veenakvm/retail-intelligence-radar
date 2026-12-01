@@ -35,10 +35,23 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const team = useTeam();
   const [layout, setLayout] = useState<'board' | 'table'>(() => (localStorage.getItem('pipelineLayout') as 'board' | 'table') || 'board');
   const [q, setQ] = useState('');
-  const [mine, setMine] = useState(false);
+  const [me, setMe] = useState<string | null>(null);
+  // Filters, remembered for each person in this browser.
+  type Filters = { priority: string; owner: string; stage: string };
+  const noFilters: Filters = { priority: '', owner: '', stage: '' };
+  const [filters, setFilters] = useState<Filters>(noFilters);
+  useEffect(() => {
+    if (!me) return;
+    try { const v = JSON.parse(localStorage.getItem(`pipelineFilters:${me}`) || 'null'); if (v && typeof v === 'object') setFilters({ ...noFilters, ...v }); } catch { /* ignore */ }
+  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setFilter = (k: keyof Filters, v: string) => {
+    const next = { ...filters, [k]: v };
+    setFilters(next);
+    try { if (me) localStorage.setItem(`pipelineFilters:${me}`, JSON.stringify(next)); } catch { /* private mode */ }
+  };
+  const filtered = !!(filters.priority || filters.owner || filters.stage || q);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [me, setMe] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [agency, setAgency] = useState(false);
@@ -67,8 +80,10 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   }, []);
 
   const rows = useMemo(() => (data ?? []).filter(o =>
-    (!mine || o.owner_id === me) &&
-    (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, mine, me, q]);
+    (!filters.priority || o.priority === filters.priority) &&
+    (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
+    (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
+    (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {
     const m = team.data?.find(t => t.user_id === id);
@@ -103,9 +118,29 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <input className="field min-w-[200px] flex-1" value={q} onChange={e => setQ(e.target.value)} placeholder="Search account, trigger, notes…" />
-        <label className="flex items-center gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" className="accent-brand-500" checked={mine} onChange={e => setMine(e.target.checked)} /> Only mine
-        </label>
+        <select className="field w-auto py-1.5 text-xs" value={filters.priority} onChange={e => setFilter('priority', e.target.value)} aria-label="Priority and score">
+          <option value="">All scores</option>
+          <option value="High">High priority (score 51+)</option>
+          <option value="Medium">Medium (score 30–50)</option>
+          <option value="Low">Low (score 29 and below)</option>
+        </select>
+        <select className="field w-auto py-1.5 text-xs" value={filters.owner} onChange={e => setFilter('owner', e.target.value)} aria-label="Owner">
+          <option value="">All owners</option>
+          <option value="me">Assigned to me</option>
+          <option value="none">Unassigned</option>
+          {(team.data ?? []).filter(m => m.user_id !== me).map(m => <option key={m.user_id} value={m.user_id}>{m.full_name || m.email.split('@')[0]}</option>)}
+        </select>
+        <select className="field w-auto py-1.5 text-xs" value={filters.stage} onChange={e => setFilter('stage', e.target.value)} aria-label="Stage">
+          <option value="">All stages</option>
+          <option value="open">All open (not closed)</option>
+          {STAGES.map(st => <option key={st} value={st}>{st}</option>)}
+        </select>
+        {filtered && (
+          <span className="flex items-center gap-2 text-xs text-gray-600">
+            Showing <b>{rows.length}</b> of {(data ?? []).length}
+            <button className="text-brand-600 hover:underline" onClick={() => { setQ(''); setFilters(noFilters); try { if (me) localStorage.removeItem(`pipelineFilters:${me}`); } catch { /* ignore */ } }}>Clear filters</button>
+          </span>
+        )}
         <div className="ml-auto flex rounded-lg border border-line p-0.5" role="group" aria-label="Layout">
           {(['board', 'table'] as const).map(l => (
             <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l}
