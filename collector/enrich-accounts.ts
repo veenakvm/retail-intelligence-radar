@@ -84,8 +84,10 @@ async function work(o: Opp) {
     const p = await research(o.company, hint);
     if (!p) { failed++; console.log(`– ${o.company}: no answer`); return; }
     if (LOCATIONS_ONLY) {
-      const loc = typeof p.locations === 'string' ? p.locations.trim() : '';
-      const hq = typeof p.headquarters === 'string' ? p.headquarters.trim() : '';
+      // "Unknown", "not found" and similar are left blank instead of being written into the column.
+      const clean = (v: unknown) => { const t = typeof v === 'string' ? v.trim() : ''; return /^(unknown|not found|not researched|no public|n\/a|none)\b/i.test(t) || /not (found|published) in (the )?sources/i.test(t) ? '' : t; };
+      const loc = clean(p.locations);
+      const hq = clean(p.headquarters);
       if (!loc && !hq) { console.log(`– ${o.company}: no locations found`); return; }
       const patch: Record<string, unknown> = {};
       if (loc) patch.locations = loc;
@@ -118,8 +120,11 @@ async function work(o: Opp) {
     console.log(`✓ ${o.company}: ${[patch.retail_division, patch.annual_revenue, patch.employee_size, patch.headquarters, patch.gcc_status, patch.hiring_qa && `QA hiring ${patch.hiring_qa}`, `score ${score}`].filter(Boolean).join(' · ')}`);
   } catch (e) {
     failed++;
-    console.log(`✗ ${o.company}: ${(e as Error).message.slice(0, 200)}`);
+    const msg = (e as Error).message;
+    console.log(`✗ ${o.company}: ${msg.slice(0, 200)}`);
+    if (/credit balance is too low/i.test(msg)) { outOfCredit = true; console.log('Stopping: the Anthropic account is out of credit.'); }
   }
 }
-for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(work));
+let outOfCredit = false;
+for (let i = 0; i < todo.length && !outOfCredit; i += 3) await Promise.all(todo.slice(i, i + 3).map(work));
 console.log(`Accounts updated: ${done} of ${todo.length} · failed: ${failed}`);
