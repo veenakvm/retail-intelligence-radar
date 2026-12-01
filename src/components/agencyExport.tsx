@@ -70,7 +70,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
     for (const c of (contacts.data ?? []).filter(x => x.opportunity_id === o.id && !x.do_not_contact)) {
       if (c.agency_sent_at && !includeSent) { alreadySent++; continue; }
       if (missingOnly && c.email && c.phone) continue;
-      rows.push({ company: o.company, rank: whoTheyAre(c.role).rank, contactId: c.id, cells: [o.company, c.full_name, c.role, c.email, c.phone] });
+      rows.push({ company: o.company, rank: whoTheyAre(c.role).rank, contactId: c.id, cells: [o.company, c.full_name, c.role, c.linkedin_url, c.email, c.phone] });
     }
   }
   rows.sort((a, b) => a.company.localeCompare(b.company) || a.rank - b.rank);
@@ -84,7 +84,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
       const { error } = await supabase.from('contacts').update({ agency_sent_at: now }).in('id', ids.slice(i, i + 200));
       if (error) { markError = error.message; break; }
     }
-    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, ['Company name', 'Contact person', 'Job title', 'Email address', 'Phone number'], rows.map(r => r.cells));
+    downloadCsv(`pipeline-for-agency-${now.slice(0, 10)}.csv`, ['Company name', 'Contact person', 'Job title', 'LinkedIn', 'Email address', 'Phone number'], rows.map(r => r.cells));
     setBusy(false);
     toast(markError ? `Downloaded, but could not mark people as sent: ${markError}` : `Downloaded ${rows.length} people. They are marked as sent and left out of the next export.`);
     onExported(); onClose();
@@ -95,7 +95,7 @@ export function PipelineAgencyExportDialog({ opps, picked, onClose, onExported }
   return (
     <Dialog title={picked ? 'Export the selected accounts for your agency' : 'Export the pipeline for your agency'} onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel) with the contacts shown on {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}. Columns: <b>Company name, Contact person, Job title, Email address, Phone number</b>. The agency fills in email and phone.</p>
+        <p className="text-xs text-gray-600">One spreadsheet (CSV, opens in Excel) with the contacts shown on {picked ? <b>the {opps.length} accounts you ticked</b> : 'every pipeline account'}. Columns: <b>Company name, Contact person, Job title, LinkedIn, Email address, Phone number</b>. The agency fills in email and phone.</p>
         {loading ? <Spinner /> : (
           <p className="rounded-lg bg-brand-50/60 p-2.5 text-xs"><b>{rows.length}</b> people at <b>{withCompany}</b> of {accounts.length} accounts.{alreadySent > 0 && !includeSent ? <> <b>{alreadySent}</b> already sent to the agency are left out.</> : null}</p>
         )}

@@ -3,6 +3,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
+import { ALGOQA_SUMMARY, PROOF_POINTS, valueFor } from './algoqa.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
 const cors = {
@@ -13,17 +14,25 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const SYSTEM = `You write first-touch sales outreach for AlgoShack, a software quality engineering company that helps retailers with test automation and QA. The business-development rep will review and send what you write.
+const SYSTEM = `You write first-touch sales outreach for AlgoShack. AlgoShack sells algoQA, an AI-augmented autonomous quality engineering platform, on its own (SaaS) or run together with AlgoShack quality engineers (SaSo). The business-development rep will review and send what you write.
 
-Rules:
-- Lead with the prospect's news (the signal), not with AlgoShack. Mention it in the first line.
-- Make one specific, believable point about what the event likely means for their systems and testing. Frame it as what usually happens, not as a fact about their company.
-- One small ask: a 15-minute conversation, or a yes/no question. Never ask for a demo or a long meeting.
-- Plain, warm, professional English for an Indian or US retail executive. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise"), no exclamation marks, no emojis.
-- Never invent client names, results, numbers, awards or partnerships. Where a proof point would help, write [Add a real client result, only if true].
+What algoQA is: ${ALGOQA_SUMMARY}
+
+Proof points you may use (AlgoShack's own published results; always say "up to" for results; use at most one per message; no other numbers):
+${PROOF_POINTS.map(p => `- ${p}`).join('\n')}
+
+Why most cold emails get no reply, and how to avoid it: they talk about the sender, list services, and ask for a meeting. Instead:
+- Line 1: their news (the signal), in their words, not ours.
+- Line 2: the testing or release risk that news usually creates for a company in their retail division, framed as what usually happens.
+- Line 3: what algoQA does about exactly that risk, in one plain sentence, plus one proof point.
+- Line 4: one easy question they can answer in a line (not a meeting request), e.g. "How long does a full regression take before a big sale today?"
+- Email body 60-90 words. Subject 3-6 words, about them, no "AlgoShack", no "QA services".
+- Never call it outsourcing or manual testing services; say "the algoQA platform with our quality engineers" when the team model matters.
+- Plain, warm, professional English for an Indian or US retail technology leader. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer"), no exclamation marks, no emojis.
+- Never invent client names, results, numbers, awards or partnerships beyond the proof points above.
 - Use [Your name] for the sender. Use the contact's first name if given, otherwise [First name].
-- Limits: LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; email body under 120 words; call opener under 45 words; voicemail under 50 words.
-- Facts come only from the signal provided. If the signal is thin, keep claims general.
+- Limits: LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words.
+- Facts about the prospect come only from the signal provided. If the signal is thin, keep claims general.
 - End the email with one short, polite opt-out line, e.g. "If this isn't relevant, just say so and I won't follow up."`;
 
 const OUTPUT_SCHEMA = {
@@ -90,6 +99,13 @@ Deno.serve(async (req) => {
   const service = line
     ? `Service line to lead with: ${line.name}. ${line.summary} It covers: ${line.covers.join('; ')}. Good discovery questions: ${line.questions.join(' ')}`
     : `Choose the most fitting of these service lines: ${SERVICE_LINES.map(l => `${l.name} (${l.summary})`).join('; ')}`;
+  // The retail division's typical pain, how algoQA helps and a good question (from the AlgoShack deck).
+  const sectorToDivision: Record<string, string> = { 'Jewellery': 'Jewellery', 'Fashion & Apparel': 'Fashion and apparel', 'Beauty & Cosmetics': 'Beauty and care', 'Electronics': 'Electronics', 'Grocery & Supermarkets': 'Quick commerce', 'E-commerce & D2C': 'Marketplaces' };
+  const division = (opportunity?.retail_division as string) || sectorToDivision[(signal?.sector as string) ?? ''] || '';
+  const value = valueFor(division);
+  const divisionNote = value
+    ? `Retail division: ${value.division}. Typical pain: ${value.pain} How algoQA helps: ${value.help} Outcome for them: ${value.outcome} A natural opening line: "${value.opener}" A good question: "${value.question}"`
+    : 'Retail division: not known; pick the most likely from the signal.';
   const contact = body.contact?.name
     ? `Contact: ${body.contact.name}${body.contact.role ? `, ${body.contact.role}` : ''}.`
     : 'Contact: not known; use [First name] and write for the most likely owner (e.g. head of retail technology, CIO or head of e-commerce).';
@@ -105,7 +121,7 @@ Deno.serve(async (req) => {
       system: SYSTEM,
       messages: [{
         role: 'user',
-        content: `Draft outreach for this lead.\n\n<signal>\n${facts}\n</signal>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
+        content: `Draft outreach for this lead.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
       }],
     });
     if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again or write it from the playbook templates.' }, 422);

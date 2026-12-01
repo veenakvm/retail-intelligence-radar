@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Columns3, Download, ExternalLink, List, Phone, Plus, Search, Send, Sparkles, UserPlus, UserRound, Users } from 'lucide-react';
+import { Building2, Columns3, Download, ExternalLink, List, Phone, Plus, RefreshCw, Search, Send, Sparkles, Upload, UserPlus, UserRound, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery, useTeam } from '../lib/data';
 import { downloadCsv, formatDate, timeAgo } from '../lib/format';
@@ -13,6 +13,8 @@ import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/
 import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 import { PipelineAgencyExportDialog } from '../components/agencyExport';
 import { whoTheyAre } from '../lib/icp';
+import { RETAIL_DIVISIONS } from '../lib/divisions';
+import { UploadAccountsDialog } from '../components/uploadAccounts';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -37,8 +39,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [q, setQ] = useState('');
   const [me, setMe] = useState<string | null>(null);
   // Filters, remembered for each person in this browser.
-  type Filters = { priority: string; owner: string; stage: string };
-  const noFilters: Filters = { priority: '', owner: '', stage: '' };
+  type Filters = { priority: string; owner: string; stage: string; division: string };
+  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '' };
   const [filters, setFilters] = useState<Filters>(noFilters);
   useEffect(() => {
     if (!me) return;
@@ -49,12 +51,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     setFilters(next);
     try { if (me) localStorage.setItem(`pipelineFilters:${me}`, JSON.stringify(next)); } catch { /* private mode */ }
   };
-  const filtered = !!(filters.priority || filters.owner || filters.stage || q);
+  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || q);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [agency, setAgency] = useState(false);
+  const [uploading, setUploading] = useState(false);
   // Accounts each person ticks are remembered for them in this browser.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -83,6 +86,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     (!filters.priority || o.priority === filters.priority) &&
     (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
     (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
+    (!filters.division || (filters.division === 'clients' ? o.account_type === 'Existing client' : (o.retail_division ?? '') === filters.division)) &&
     (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {
@@ -108,10 +112,11 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
   return (
     <>
-      <PageHeader eyebrow="02 · Build the pipeline" title="Opportunity Pipeline"
-        sub="Shared with the whole team. Drag cards between stages; click a card to see its details, contacts and history."
+      <PageHeader eyebrow="02 · Build the pipeline" title={<>Opportunity Pipeline <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
+        sub={data ? `${data.filter(o => o.stage !== 'Closed').length} open · ${data.filter(o => o.stage !== 'Closed' && o.priority === 'High').length} high priority · ${data.filter(o => o.account_type === 'Existing client').length} existing clients · ${data.reduce((t, o) => t + (o.contacts?.length ?? 0), 0)} contacts` : 'Shared with the whole team.'}
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>
+          <button className="btn" onClick={() => setUploading(true)}><Upload className="h-3.5 w-3.5" /> Upload accounts</button>
           <button className="btn" onClick={() => setAgency(true)} disabled={!data?.length}><Send className="h-3.5 w-3.5" /> {picked.size ? `Export ${picked.size} selected for agency` : 'Export for agency'}</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
@@ -134,6 +139,11 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="">All stages</option>
           <option value="open">All open (not closed)</option>
           {STAGES.map(st => <option key={st} value={st}>{st}</option>)}
+        </select>
+        <select className="field w-auto py-1.5 text-xs" value={filters.division} onChange={e => setFilter('division', e.target.value)} aria-label="Retail division">
+          <option value="">All divisions</option>
+          <option value="clients">Existing clients only</option>
+          {RETAIL_DIVISIONS.map(d => <option key={d} value={d}>{d}</option>)}
         </select>
         {filtered && (
           <span className="flex items-center gap-2 text-xs text-gray-600">
@@ -223,13 +233,14 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[980px]">
+          <table className="w-full min-w-[1900px]">
             <thead>
               <tr>
                 <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
                   checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
                   onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
-                <th className="th">Account</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
+                <th className="th">Account</th><th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
+                <th className="th">Annual revenue</th><th className="th">Employees</th><th className="th">Headquarters · locations</th><th className="th">GCC</th><th className="th">Hiring for QA</th>
                 <th className="th">Priority</th><th className="th">Stage</th><th className="th">Owner</th><th className="th">Next action</th>
               </tr>
             </thead>
@@ -239,15 +250,23 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   <td className="td"><input type="checkbox" className="accent-brand-500" checked={picked.has(o.id)} onChange={() => togglePick(o.id)} aria-label={`Select ${o.company}`} /></td>
                   <td className="td">
                     <button className="text-left font-bold hover:text-brand-600" onClick={() => setOpenId(o.id)}>{o.company}</button>
+                    {o.account_type === 'Existing client' && <div className="mt-0.5"><span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Existing client</span></div>}
+                    {o.company_website && <a href={o.company_website.startsWith('http') ? o.company_website : `https://${o.company_website}`} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand-600 hover:underline">{o.company_website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>}
                     <div className="text-[11px] text-gray-500">Updated {formatDate(o.updated_at)}</div>
                   </td>
+                  <td className="td text-xs">{o.retail_division || <Dash o={o} />}</td>
                   <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
                   <td className="td min-w-[170px]">
                     {o.poc && <PocLine poc={o.poc} />}
                     <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} onMore={() => setOpenId(o.id)} />
                   </td>
+                  <td className="td max-w-[160px] text-xs">{o.annual_revenue || <Dash o={o} />}</td>
+                  <td className="td max-w-[130px] text-xs">{o.employee_size || <Dash o={o} />}</td>
+                  <td className="td max-w-[230px] text-xs">{o.headquarters ? <b className="font-semibold">{o.headquarters}</b> : <Dash o={o} />}{o.locations && <div className="mt-0.5 text-[11px] text-gray-500">{o.locations}</div>}</td>
+                  <td className="td text-xs">{o.gcc_status ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.gcc_status === 'GCC' ? 'bg-sky-50 text-sky-700' : 'bg-gray-100 text-gray-600'}`}>{o.gcc_status}</span> : <Dash o={o} />}</td>
+                  <td className="td text-xs">{o.hiring_qa ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.hiring_qa === 'Yes' ? 'bg-teal-50 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>{o.hiring_qa}</span> : <Dash o={o} />}</td>
                   <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} />
-                    {o.signal?.fit_score != null && <div className="mt-1 text-[10px] text-gray-500" title="Priority is set from the fit score: 51+ High, 30–50 Medium, 29 and below Low">Fit score {o.signal.fit_score}</div>}</td>
+                    {scoreOf(o) != null && <div className="mt-1 text-[10px] text-gray-500" title="Priority is set from the fit score: 51+ High, 30–50 Medium, 29 and below Low">Fit score {scoreOf(o)}</div>}</td>
                   <td className="td"><StageSelect value={o.stage} onChange={v => update(o.id, { stage: v }, 'Stage updated')} /></td>
                   <td className="td"><OwnerSelect team={team.data ?? []} value={o.owner_id} onChange={v => update(o.id, { owner_id: v }, 'Owner updated')} /></td>
                   <td className="td max-w-[220px]">{o.next_action || '—'}</td>
@@ -271,10 +290,18 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           onUpdate={(patch, msg) => update(open.id, patch, msg)}
           onCloseRequested={() => setClosingId(open.id)} />
       )}
+      {uploading && <UploadAccountsDialog existing={data ?? []} onClose={() => setUploading(false)} onDone={() => { setUploading(false); reload(); }} />}
       {agency && <PipelineAgencyExportDialog opps={(data ?? []).filter(o => !picked.size || picked.has(o.id))} picked={picked.size > 0} onClose={() => setAgency(false)} onExported={reload} />}
       {closing && <CloseDialog opp={closing} onClose={() => setClosingId(null)} onDone={reload} />}
     </>
   );
+}
+
+/** The account's fit score: from its news signal, or from the account lookup (e.g. uploaded clients). */
+const scoreOf = (o: Opportunity) => o.signal?.fit_score ?? o.fit_score ?? null;
+/** Empty profile cell: "looking up…" until the account has been researched. */
+function Dash({ o }: { o: Opportunity }) {
+  return o.enriched_at ? <span className="text-gray-300">—</span> : <span className="text-[10px] italic text-gray-400">to be looked up</span>;
 }
 
 /** The people saved on an opportunity, most important first, by name and what they are to us. */
@@ -345,7 +372,8 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
 }) {
   const toast = useToast();
   const [tab, setTab] = useState<'details' | 'brief' | 'contacts' | 'calls' | 'proposal' | 'history'>('details');
-  const [form, setForm] = useState({ trigger: opp.trigger, fit: opp.fit, next_action: opp.next_action, notes: opp.notes });
+  const pickForm = (o: Opportunity) => ({ trigger: o.trigger, fit: o.fit, next_action: o.next_action, notes: o.notes, account_type: o.account_type ?? 'Prospect', company_website: o.company_website ?? '', retail_division: o.retail_division ?? '', annual_revenue: o.annual_revenue ?? '', employee_size: o.employee_size ?? '', headquarters: o.headquarters ?? '', locations: o.locations ?? '', gcc_status: o.gcc_status ?? '', hiring_qa: o.hiring_qa ?? '' });
+  const [form, setForm] = useState(pickForm(opp));
   const [addingContact, setAddingContact] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
   const [outreach, setOutreach] = useState(false);
@@ -355,8 +383,18 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
   const history = useQuery<OpportunityActivity[]>(() =>
     supabase.from('opportunity_activity').select('*').eq('opportunity_id', opp.id).order('created_at', { ascending: false }).limit(50), [opp.id, opp.updated_at]);
 
-  useEffect(() => { setForm({ trigger: opp.trigger, fit: opp.fit, next_action: opp.next_action, notes: opp.notes }); setAddingContact(false); setEditing(null); }, [opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = form.trigger !== opp.trigger || form.fit !== opp.fit || form.next_action !== opp.next_action || form.notes !== opp.notes;
+  useEffect(() => { setForm(pickForm(opp)); setAddingContact(false); setEditing(null); }, [opp.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setForm(pickForm(opp)); }, [opp.enriched_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = JSON.stringify(form) !== JSON.stringify(pickForm(opp));
+  const [lookingUp, setLookingUp] = useState(false);
+  const lookUp = async () => {
+    setLookingUp(true);
+    await supabase.from('opportunities').update({ enriched_at: null }).eq('id', opp.id);
+    const { error } = await supabase.rpc('radar_request_enrichment');
+    setLookingUp(false);
+    toast(error ? 'Could not start the lookup: ' + error.message : 'Looking up the account now: details appear in a few minutes (reload the page).');
+    onChange();
+  };
 
   const removeContact = async (c: Contact) => {
     if (!confirm(`Delete ${c.full_name}?`)) return;
@@ -423,10 +461,41 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
             </a>
           )}
           <div><label className="label">Potential AlgoShack fit</label><input className="field" value={form.fit} onChange={e => setForm({ ...form, fit: e.target.value })} /></div>
+          <section className="rounded-xl border border-line p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold"><Building2 className="h-3.5 w-3.5 text-brand-500" /> Company profile</h3>
+              <span className="flex items-center gap-2 text-[11px] text-gray-500">
+                {opp.enriched_at ? `Looked up ${timeAgo(opp.enriched_at)}` : 'Not looked up yet'}
+                <button type="button" className="btn py-1 text-[11px]" onClick={lookUp} disabled={lookingUp}><RefreshCw className="h-3 w-3" /> {opp.enriched_at ? 'Look up again' : 'Look up now'}</button>
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div><label className="label">Account type</label><select className="field" value={form.account_type} onChange={e => setForm({ ...form, account_type: e.target.value })}><option>Prospect</option><option>Existing client</option></select></div>
+              <div><label className="label">Retail division</label><select className="field" value={form.retail_division} onChange={e => setForm({ ...form, retail_division: e.target.value })}><option value="">Not set</option>{RETAIL_DIVISIONS.map(d => <option key={d}>{d}</option>)}</select></div>
+              <div><label className="label">Website</label><input className="field" value={form.company_website} onChange={e => setForm({ ...form, company_website: e.target.value })} placeholder="company.com" /></div>
+              <div><label className="label">Annual revenue</label><input className="field" value={form.annual_revenue} onChange={e => setForm({ ...form, annual_revenue: e.target.value })} placeholder="e.g. ₹2,340 crore (FY25)" /></div>
+              <div><label className="label">Employee size</label><input className="field" value={form.employee_size} onChange={e => setForm({ ...form, employee_size: e.target.value })} placeholder="e.g. 1,001–5,000" /></div>
+              <div><label className="label">Headquarters</label><input className="field" value={form.headquarters} onChange={e => setForm({ ...form, headquarters: e.target.value })} placeholder="City, country" /></div>
+              <div className="sm:col-span-2"><label className="label">Locations</label><input className="field" value={form.locations} onChange={e => setForm({ ...form, locations: e.target.value })} placeholder="Countries, stores, offices, India tech centre" /></div>
+              <div><label className="label">GCC / Non-GCC</label><select className="field" value={form.gcc_status} onChange={e => setForm({ ...form, gcc_status: e.target.value })}><option value="">Not known</option><option>GCC</option><option>Non-GCC</option></select></div>
+              <div><label className="label">Hiring for QA</label><select className="field" value={form.hiring_qa} onChange={e => setForm({ ...form, hiring_qa: e.target.value })}><option value="">Not known</option><option>Yes</option><option>No</option></select></div>
+            </div>
+            {!opp.signal && (opp.fit_score != null || opp.score_reason) && (
+              <div className="mt-2 rounded-lg bg-[#f8fafc] p-2 text-[11px] text-gray-700">
+                <b>Fit score {opp.fit_score ?? '—'}</b>{opp.score_reason ? ` · ${opp.score_reason}` : ''}
+                {opp.score_improvement && <div className="mt-0.5"><b>To improve:</b> {opp.score_improvement}</div>}
+              </div>
+            )}
+            {opp.profile_sources && (
+              <details className="mt-2 text-[11px]"><summary className="cursor-pointer text-brand-600">Sources</summary>
+                <ul className="mt-1 space-y-0.5">{opp.profile_sources.split('\n').filter(Boolean).map(u => <li key={u} className="truncate"><a href={u} target="_blank" rel="noreferrer" className="text-gray-600 hover:underline">{u}</a></li>)}</ul>
+              </details>
+            )}
+          </section>
           <div><label className="label">Next action</label><input className="field" value={form.next_action} onChange={e => setForm({ ...form, next_action: e.target.value })} /></div>
           <div><label className="label">Notes</label><textarea className="field min-h-[140px]" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Discovery notes, timing, objections…" /></div>
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn" disabled={!dirty} onClick={() => setForm({ trigger: opp.trigger, fit: opp.fit, next_action: opp.next_action, notes: opp.notes })}>Discard</button>
+            <button type="button" className="btn" disabled={!dirty} onClick={() => setForm(pickForm(opp))}>Discard</button>
             <button className="btn-primary" disabled={!dirty}>Save changes</button>
           </div>
         </form>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileInput, Search, Sparkles, Upload, UserPlus } from 'lucide-react';
+import { Columns3, Download, FileInput, List, Search, Sparkles, Upload, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
@@ -11,6 +11,15 @@ import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
 
+/** Board columns: what each person is to us (AlgoShack ICP). */
+const BOARD = [
+  { title: 'Decision makers', ranks: [1], dot: 'bg-teal-500' },
+  { title: 'Engineering & QA buyers', ranks: [2, 3, 4], dot: 'bg-brand-500' },
+  { title: 'Champions', ranks: [5, 6], dot: 'bg-sky-400' },
+  { title: 'Possible fit & leadership', ranks: [7, 8], dot: 'bg-amber-400' },
+  { title: 'Other contacts', ranks: [9, 10], dot: 'bg-gray-400' },
+];
+
 export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -19,6 +28,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [editing, setEditing] = useState<Contact | null>(null);
   const [apollo, setApollo] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [layout, setLayout] = useState<'board' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'list') || 'board'; } catch { return 'board'; } });
+  useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
   const [agency, setAgency] = useState(false);
 
   useEffect(() => { if (openNew) { setAdding(true); onNewHandled?.(); } }, [openNew, onNewHandled]);
@@ -53,8 +64,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
 
   return (
     <>
-      <PageHeader eyebrow="02 · Build the pipeline" title="Contacts"
-        sub="People at target accounts. Add anyone directly; contacts at a company also appear on its opportunity."
+      <PageHeader eyebrow="02 · Build the pipeline" title={<>Contacts <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
+        sub={data ? `${new Set(data.map(c => c.company.toLowerCase())).size} companies · ${data.filter(c => c.email).length} with email · ${data.filter(c => c.phone).length} with phone · ${data.filter(c => c.linkedin_url).length} with LinkedIn · ${data.filter(c => c.agency_sent_at).length} sent to the agency` : 'People at target accounts.'}
         actions={<>
           <button className="btn-primary" onClick={() => setApollo(true)}><Sparkles className="h-3.5 w-3.5" /> Find in Apollo</button>
           <button className="btn" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
@@ -72,6 +83,14 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="">All companies</option>
           {companies.map(c => <option key={c}>{c}</option>)}
         </select>
+        <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Layout">
+          {(['board', 'list'] as const).map(l => (
+            <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold ${layout === l ? 'bg-brand-50 text-brand-600' : 'text-gray-500 hover:text-gray-800'}`}>
+              {l === 'board' ? <Columns3 className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />} {l === 'board' ? 'Board' : 'By company'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {missingTable
@@ -84,6 +103,41 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
             {data?.length ? 'No contacts match.' : 'No contacts yet.'}
             <div className="mt-3"><button className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add the first contact</button></div>
           </Empty>
+        </div>
+      ) : layout === 'board' ? (
+        <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+          <div className="grid min-w-[1100px] grid-cols-5 gap-3">
+            {BOARD.map(col => {
+              const items = rows.filter(c => col.ranks.includes(whoTheyAre(c.role).rank)).sort((a, b) => a.company.localeCompare(b.company));
+              return (
+                <section key={col.title} className="flex min-h-[200px] flex-col rounded-xl bg-[#eef2f8] p-2" aria-label={`${col.title} column`}>
+                  <h3 className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-xs font-bold text-gray-700">
+                    <span className={`h-2 w-2 rounded-full ${col.dot}`} /> {col.title}
+                    <span className="ml-auto rounded-full bg-white px-1.5 text-[10px] font-semibold text-gray-500">{items.length}</span>
+                  </h3>
+                  <div className="flex-1 space-y-2">
+                    {items.map(c => (
+                      <article key={c.id} className="cursor-pointer rounded-lg border border-line bg-white p-2.5 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.05)] hover:border-brand-500" onClick={() => setEditing(c)}
+                        onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setEditing(c)} tabIndex={0}>
+                        <div className="flex items-start justify-between gap-1">
+                          <span className="font-bold text-gray-900">{c.full_name}</span>
+                          {c.agency_sent_at && <span className="rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500">sent</span>}
+                        </div>
+                        <div className="text-gray-600">{c.role || 'Title not known'}</div>
+                        <div className="mt-0.5 font-semibold text-brand-600">{c.company}</div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
+                          <span className={c.email ? 'text-teal-700' : 'text-gray-400'}>{c.email ? '✓ email' : 'no email'}</span>
+                          <span className={c.phone ? 'text-teal-700' : 'text-gray-400'}>{c.phone ? '✓ phone' : 'no phone'}</span>
+                          {c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="font-semibold text-[#0a66c2] hover:underline">LinkedIn</a>}
+                          {c.do_not_contact && <span className="font-semibold text-red-600">do not contact</span>}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div className="space-y-4">

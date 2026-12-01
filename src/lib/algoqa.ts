@@ -1,0 +1,114 @@
+// What AlgoShack / algoQA offers retail and digital commerce, and why it matters to each retail division.
+// Source: AlgoShack "Engineering Quality at the Speed of AI" deck and the AlgoShack Target ICP (2026).
+// Used by the outreach drafts (copied next to the Edge Function on deploy) and the "Our product" page.
+// Figures are AlgoShack's own published results: always say "up to" and never add other numbers.
+
+export const ALGOQA_SUMMARY =
+  'algoQA is an AI-augmented autonomous quality engineering platform. It turns requirements and recorded journeys into ready-to-run tests, runs only the tests a change affects, heals broken tests as the app changes, and pinpoints the root cause of failures. It works across web, mobile, desktop, POS and embedded, API and load testing, keeps your existing Selenium, Playwright, Cypress or Appium scripts, and runs in your cloud or on-premises. AlgoShack offers it as SaaS, or with AlgoShack quality engineers running it with your team (SaSo).';
+
+/** Results and facts AlgoShack may quote (with "up to" for results). */
+export const PROOF_POINTS = [
+  'Up to 99% of defects caught before release',
+  'Up to 95% of broken tests healed automatically as the app changes',
+  'Up to 3x faster regression cycles, by running only the tests a change affects',
+  'Up to 5x less test-maintenance effort',
+  'Platform-wide productivity gains of up to 10–15x, compared with 10–15% per engineer from coding assistants alone',
+  'Test automation for 20+ digital-commerce brands',
+  '8+ years in quality engineering, 250+ enterprise engagements, 300+ AI-native quality engineers',
+  'Ranked #2 globally among 1,000+ test automation companies; G2 rating 4.9',
+  'Runs on-premises or in your cloud: your data stays with you; no lock-in, your scripts stay in your framework',
+];
+
+/** The headline outcomes, for the product page. */
+export const OUTCOMES = [
+  { value: '99%', label: 'defects caught before release' },
+  { value: '95%', label: 'self-healing accuracy' },
+  { value: '3x', label: 'faster regression cycles' },
+  { value: '5x', label: 'less test maintenance' },
+];
+
+export interface DivisionValue {
+  division: string;
+  pain: string;      // what goes wrong for them today
+  help: string;      // what algoQA does about it
+  outcome: string;   // the business result, in their terms
+  opener: string;    // a first line for outreach
+  question: string;  // one good discovery question
+}
+
+export const DIVISION_VALUE: DivisionValue[] = [
+  { division: 'Fashion and apparel',
+    pain: 'New collections, sales and promotions change the app and website every week; a broken size filter, price or checkout during a sale costs revenue in hours.',
+    help: 'algoQA regenerates and runs the affected journeys (search, size and fit, cart, offers, checkout, returns) on every release across web and app, and heals tests when pages change.',
+    outcome: 'Sale launches go live on time with checkout and offers verified, and the QA team stops rewriting scripts every season.',
+    opener: 'Every new drop and sale changes the storefront, and that is usually when checkout or offers break.',
+    question: 'How long does a full regression of the app and website take before a big sale today?' },
+  { division: 'Jewellery',
+    pain: 'Store expansion, try-at-home, gold-rate pricing and omnichannel orders all depend on POS, inventory and app working together; one mismatch shows the wrong price or stock.',
+    help: 'algoQA tests store POS, inventory, pricing and the app together, end to end, and reruns only what a release touches as stores are added.',
+    outcome: 'New stores and festive campaigns launch with prices, stock and orders verified across store and online.',
+    opener: 'Opening stores while selling online means every POS or pricing update has to work in every store and the app at once.',
+    question: 'How do you check a POS or pricing change before it reaches all stores?' },
+  { division: 'Beauty and care',
+    pain: 'Personalised recommendations, offers, subscriptions and frequent app releases make regression long, and AI features can give wrong or unsafe answers.',
+    help: 'algoQA automates regression of shopping journeys and adds AI checks (hallucination, grounding, drift) for recommendation and chat features.',
+    outcome: 'Faster app releases with offers and recommendations checked, including the AI features.',
+    opener: 'Personalisation and AI features add a new kind of testing: checking the answers, not just the screens.',
+    question: 'How do you check that recommendations or AI answers are still right after a model update?' },
+  { division: 'Consumer goods',
+    pain: 'D2C sites, distributor and retailer portals and ERP integrations change often, and manual regression across them slows every release.',
+    help: 'algoQA covers web, API and integration journeys in one platform and keeps tests working as systems change.',
+    outcome: 'Releases across D2C and partner channels with less manual testing and fewer integration defects.',
+    opener: 'Selling direct and through partners means every release touches several systems at once.',
+    question: 'Which integration breaks most often after a release today?' },
+  { division: 'Electronics',
+    pain: 'Large catalogues, price changes, financing and exchange offers, and store plus online orders create many combinations to test.',
+    help: 'algoQA generates tests for catalogue, pricing, offers and order journeys across store, web and app, and runs the ones each change affects.',
+    outcome: 'Fewer pricing and checkout defects during launches and sale events, with regression in a fraction of the time.',
+    opener: 'With thousands of SKUs and offers changing daily, it is hard to test every combination before a sale.',
+    question: 'How much of your regression is automated today, and how much is still manual?' },
+  { division: 'Pharmacy',
+    pain: 'Prescriptions, substitutions, delivery slots and compliance rules make errors costly, and releases need evidence of what was tested.',
+    help: 'algoQA traces every test to a requirement, keeps an audit trail of what ran, and automates app, web and API journeys.',
+    outcome: 'Safer, faster releases with traceable test evidence for audits.',
+    opener: 'In an online pharmacy a release has to be fast and provably correct.',
+    question: 'How do you show what was tested in a release when someone asks?' },
+  { division: 'Food delivery',
+    pain: 'Several apps (customer, restaurant, rider), real-time tracking and payments, released many times a week; a regression in ordering or payment hits orders immediately.',
+    help: 'algoQA runs the affected journeys across all three apps and APIs on every build, and heals tests as screens change.',
+    outcome: 'Frequent releases without breaking ordering, payments or tracking.',
+    opener: 'Shipping several apps many times a week leaves little room for full regression.',
+    question: 'How do you decide which tests to run on each build today?' },
+  { division: 'Quick commerce',
+    pain: 'Ten-minute delivery depends on inventory, slots, pricing and dark-store systems staying in sync while the app changes constantly.',
+    help: 'algoQA tests app, inventory and API journeys together and runs only what each change affects, inside the CI/CD pipeline.',
+    outcome: 'Faster releases with stock, pricing and slots verified, even while expanding to new cities.',
+    opener: 'Expanding to new cities means new stores, slots and stock rules in every release.',
+    question: 'What breaks most often when you add a new city or dark store?' },
+  { division: 'Home and furniture',
+    pain: 'Configurable products, delivery and assembly booking, financing and store-plus-online journeys are complex to test end to end.',
+    help: 'algoQA builds and maintains tests for configuration, pricing, delivery and order journeys across store, web and app.',
+    outcome: 'Fewer order and delivery errors, and regression that keeps up with releases.',
+    opener: 'Configurable products and delivery booking make each release harder to test end to end.',
+    question: 'Where do customers report the most problems after a release?' },
+  { division: 'Marketplaces',
+    pain: 'Buyer and seller apps, catalogue, search, payments and payouts change constantly; test suites grow and break faster than teams can maintain them.',
+    help: 'algoQA removes redundant tests, heals broken ones and runs regression intelligently, across UI, API and load.',
+    outcome: 'Less time fixing tests, faster releases, and confidence at peak traffic.',
+    opener: 'Large marketplaces tend to end up with test suites that cost more to maintain than they catch.',
+    question: 'How much of your QA time goes into fixing tests rather than finding defects?' },
+  { division: 'Logistics apps',
+    pain: 'Tracking, routing, partner integrations and driver apps must stay reliable through frequent releases and peak volumes.',
+    help: 'algoQA automates mobile, API and integration testing, with load testing for peaks, and keeps tests working as partners change.',
+    outcome: 'Reliable releases of tracking and partner integrations, ready for peak volume.',
+    opener: 'Every new delivery partner or route change is another integration to test.',
+    question: 'How do you test partner integrations before they go live?' },
+  { division: 'Travel and tickets',
+    pain: 'Search, pricing, booking, payments and refunds across web and app, with spikes during sales and holidays; one fare or payment bug is very visible.',
+    help: 'algoQA covers booking and payment journeys across web, app and API, with load testing and regression that runs only what changed.',
+    outcome: 'Faster releases with booking, pricing and payments verified before peak demand.',
+    opener: 'Sales and holiday peaks are exactly when a fare or payment defect does most damage.',
+    question: 'How do you make sure booking and payments are tested before a big sale?' },
+];
+
+export const valueFor = (division?: string | null) => DIVISION_VALUE.find(d => d.division === division) ?? null;

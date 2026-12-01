@@ -12,20 +12,20 @@ interface Report {
   report: { summary?: string; linkedin_post_ideas?: { hook: string; outline: string }[] };
 }
 interface Entry {
-  meetings_booked: number | null; conversions: number | null;
+  meetings_booked: number | null; conversions: number | null; positive_responses: number | null;
   highlights: string; lowlights: string; next_week_plan: string; updated_at?: string;
 }
 interface PersonEntry extends Entry { user_id: string }
 interface TeamEntry extends Entry { updated_by: string | null; generated_by?: string | null; generated_at?: string | null }
 
-const blank: Entry = { meetings_booked: null, conversions: null, highlights: '', lowlights: '', next_week_plan: '' };
+const blank: Entry = { meetings_booked: null, conversions: null, positive_responses: null, highlights: '', lowlights: '', next_week_plan: '' };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const mondayOf = (d: Date) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const short = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const nameOf = (m?: TeamMember) => !m ? 'Someone' : m.full_name || m.email.split('@')[0].split(/[._-]/).map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-const sameEntry = (a: Entry, b: Entry) => a.meetings_booked === b.meetings_booked && a.conversions === b.conversions && a.highlights === b.highlights && a.lowlights === b.lowlights && a.next_week_plan === b.next_week_plan;
+const sameEntry = (a: Entry, b: Entry) => a.meetings_booked === b.meetings_booked && a.conversions === b.conversions && (a.positive_responses ?? null) === (b.positive_responses ?? null) && a.highlights === b.highlights && a.lowlights === b.lowlights && a.next_week_plan === b.next_week_plan;
 
 /** The week's numbers, read live; per person when userId is given. */
 function useWeekCounts(start: Date, userId: string | null) {
@@ -116,9 +116,9 @@ export default function WeeklyReport() {
   /** Everyone's entries combined: numbers added up, notes listed by person. */
   const combined = (): Entry => {
     const list = people.data ?? [];
-    const sum = (k: 'meetings_booked' | 'conversions') => list.some(p => p[k] != null) ? list.reduce((t, p) => t + (p[k] ?? 0), 0) : null;
+    const sum = (k: 'meetings_booked' | 'conversions' | 'positive_responses') => list.some(p => p[k] != null) ? list.reduce((t, p) => t + (p[k] ?? 0), 0) : null;
     const merge = (k: 'highlights' | 'lowlights' | 'next_week_plan') => list.filter(p => p[k].trim()).map(p => `${memberName(p.user_id)}:\n${p[k].trim()}`).join('\n\n');
-    return { meetings_booked: sum('meetings_booked'), conversions: sum('conversions'), highlights: merge('highlights'), lowlights: merge('lowlights'), next_week_plan: merge('next_week_plan') };
+    return { meetings_booked: sum('meetings_booked'), conversions: sum('conversions'), positive_responses: sum('positive_responses'), highlights: merge('highlights'), lowlights: merge('lowlights'), next_week_plan: merge('next_week_plan') };
   };
   const preview = isTeam && !teamRow.data;
   const savedEntry: Entry = isTeam ? (teamRow.data ?? combined()) : ((people.data ?? []).find(p => p.user_id === person) ?? blank);
@@ -133,11 +133,11 @@ export default function WeeklyReport() {
 
   const save = async () => {
     setSaving(true);
-    const { meetings_booked, conversions, highlights, lowlights, next_week_plan } = form;
+    const { meetings_booked, conversions, positive_responses, highlights, lowlights, next_week_plan } = form;
     const now = new Date().toISOString();
     const { error } = isTeam
-      ? await supabase.from('weekly_inputs').upsert({ week_start: week, meetings_booked, conversions, highlights, lowlights, next_week_plan, updated_by: me, updated_at: now }, { onConflict: 'week_start' })
-      : await supabase.from('weekly_user_inputs').upsert({ week_start: week, user_id: me, meetings_booked, conversions, highlights, lowlights, next_week_plan, updated_at: now }, { onConflict: 'week_start,user_id' });
+      ? await supabase.from('weekly_inputs').upsert({ week_start: week, meetings_booked, conversions, positive_responses, highlights, lowlights, next_week_plan, updated_by: me, updated_at: now }, { onConflict: 'week_start' })
+      : await supabase.from('weekly_user_inputs').upsert({ week_start: week, user_id: me, meetings_booked, conversions, positive_responses, highlights, lowlights, next_week_plan, updated_at: now }, { onConflict: 'week_start,user_id' });
     setSaving(false);
     if (error) toast(/weekly_/.test(error.message) ? 'Run the latest SQL (010_weekly_user_inputs) in Supabase first' : 'Could not save: ' + error.message);
     else { toast(isTeam ? 'Consolidated report saved' : 'Your report is saved'); people.reload(); teamRow.reload(); }
@@ -211,11 +211,12 @@ export default function WeeklyReport() {
         </div>
 
         {counts.error && <ErrorNote message={counts.error} />}
-        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-6 print:grid-cols-6' : 'lg:grid-cols-4 print:grid-cols-4'}`}>
+        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-7 print:grid-cols-7' : 'lg:grid-cols-5 print:grid-cols-5'}`}>
           {isTeam && <Metric label="Total signals received" value={counts.loading ? '…' : counts.data?.received} sub="All news articles collected this week" />}
           {isTeam && <Metric label="Relevant signals" value={counts.loading ? '…' : counts.data?.signals} sub="Scored as relevant retail leads" />}
           <Metric label="Added to the pipeline" value={counts.loading ? '…' : counts.data?.added} sub={isTeam ? 'New opportunities' : 'Opportunities they added'} />
           <Metric label="Contacts extracted for reach-out" value={counts.loading ? '…' : counts.data?.extracted} sub={counts.data?.extractedLabel} />
+          <NumberBox label="Positive responses" value={form.positive_responses} onChange={v => setForm({ ...form, positive_responses: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Replies showing interest'} />
           <NumberBox label="Meetings booked" value={form.meetings_booked} onChange={v => setForm({ ...form, meetings_booked: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
           <NumberBox label="Conversions" value={form.conversions} onChange={v => setForm({ ...form, conversions: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
         </div>

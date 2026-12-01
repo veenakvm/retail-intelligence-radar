@@ -21,7 +21,7 @@ export function Tag({ children }: { children: ReactNode }) {
   return <span className="inline-block rounded-full bg-[#eef2f8] px-2 py-0.5 text-[10px] text-[#56657a]">{children}</span>;
 }
 
-export function PageHeader({ eyebrow, title, sub, actions }: { eyebrow: string; title: string; sub: string; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, sub, actions }: { eyebrow: string; title: ReactNode; sub: string; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
       <div>

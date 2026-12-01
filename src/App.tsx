@@ -44,6 +44,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isMember, setIsMember] = useState<boolean | null>(null);
+  // Counters shown next to Pipeline and Contacts in the menu (refreshed when the page changes).
+  const [counts, setCounts] = useState<Partial<Record<View, number>>>({});
   const [needsPassword, setNeedsPassword] = useState(arrivedToSetPassword);
   const [view, setView] = useState<View>('home');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,6 +78,14 @@ export default function App() {
     supabase.from('team_members').select('user_id').eq('user_id', userId).maybeSingle()
       .then(({ data }) => setIsMember(!!data));
   }, [userId]);
+
+  useEffect(() => {
+    if (!isMember) return;
+    Promise.all([
+      supabase.from('opportunities').select('id', { count: 'exact', head: true }).neq('stage', 'Closed'),
+      supabase.from('contacts').select('id', { count: 'exact', head: true }),
+    ]).then(([o, c]) => setCounts({ pipeline: o.count ?? undefined, contacts: c.count ?? undefined }));
+  }, [isMember, view]);
 
   if (!isConfigured) {
     return <div className="p-8 text-sm">Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.</div>;
@@ -128,7 +138,8 @@ export default function App() {
             return (
               <button key={n.id} onClick={() => go(n.id)} aria-current={on ? 'page' : undefined}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${on ? 'bg-navy-600 text-white' : 'text-navy-200 hover:bg-navy-600 hover:text-white'}`}>
-                <Icon className="h-4 w-4 shrink-0" /> {n.label}
+                <Icon className="h-4 w-4 shrink-0" /> <span className="flex-1">{n.label}</span>
+                {counts[n.id] != null && <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-navy-100">{counts[n.id]}</span>}
               </button>
             );
           };
