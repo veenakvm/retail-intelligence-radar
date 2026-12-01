@@ -1,8 +1,7 @@
 name: Weekly pipeline report
 
 on:
-  schedule:
-    - cron: '13 3 * * 1'   # Mondays, 08:43 IST
+  # Started on Mondays at 08:43 IST by Supabase (pg_cron job radar-weekly-report). Can also be run by hand.
   workflow_dispatch:
 
 jobs:
