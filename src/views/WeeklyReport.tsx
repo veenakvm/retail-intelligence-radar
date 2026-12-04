@@ -5,6 +5,7 @@ import { useQuery, useTeam } from '../lib/data';
 import { formatDate, timeAgo } from '../lib/format';
 import type { TeamMember } from '../lib/types';
 import { ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
+import { ReportRepository, totalOf, type WeekMetrics } from '../components/reportRepository';
 
 interface Report {
   week_start: string;
@@ -106,7 +107,10 @@ export default function WeeklyReport() {
 
   const reports = useQuery<Report[]>(() => supabase.from('weekly_reports').select('week_start, stats, report').order('week_start', { ascending: false }).limit(26), []);
   const thisWeek = ymd(mondayOf(new Date()));
-  const weeks = useMemo(() => [...new Set([thisWeek, ymd(addDays(fromYmd(thisWeek), -7)), ...(reports.data ?? []).map(r => r.week_start)])].sort().reverse(), [reports.data, thisWeek]);
+  // The report repository: every week's numbers (view weekly_metrics).
+  const repo = useQuery<WeekMetrics[]>(() => supabase.from('weekly_metrics').select('*').order('week_start', { ascending: false }).limit(1000), []);
+  const repoRows = useMemo(() => (repo.data ?? []).filter(r => r.week_start <= thisWeek), [repo.data, thisWeek]);
+  const weeks = useMemo(() => [...new Set([thisWeek, ymd(addDays(fromYmd(thisWeek), -7)), ...(reports.data ?? []).map(r => r.week_start), ...repoRows.map(r => r.week_start)])].sort().reverse(), [reports.data, repoRows, thisWeek]);
   const [week, setWeek] = useState(thisWeek);
   const overall = week === 'overall';
   const start = fromYmd(overall ? thisWeek : week);
@@ -133,13 +137,14 @@ export default function WeeklyReport() {
   const preview = isTeam && !teamRow.data;
   /** Overall: the typed-in numbers of every week added up (for one person, or everyone). */
   const overallEntry = (): Entry => {
+    if (isTeam && repo.data) return { ...blank, meetings_booked: totalOf(repoRows, 'meetings_booked'), conversions: totalOf(repoRows, 'conversions'), positive_responses: totalOf(repoRows, 'positive_responses') };
     const list = (people.data ?? []).filter(p => isTeam || p.user_id === person);
     const sum = (k: 'meetings_booked' | 'conversions' | 'positive_responses') => list.some(p => p[k] != null) ? list.reduce((t, p) => t + (p[k] ?? 0), 0) : null;
     return { ...blank, meetings_booked: sum('meetings_booked'), conversions: sum('conversions'), positive_responses: sum('positive_responses') };
   };
   const savedEntry: Entry = overall ? overallEntry() : isTeam ? (teamRow.data ?? combined()) : ((people.data ?? []).find(p => p.user_id === person) ?? blank);
   const [form, setForm] = useState<Entry>(blank);
-  useEffect(() => { setForm({ ...blank, ...savedEntry }); }, [view, week, people.data, teamRow.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setForm({ ...blank, ...savedEntry }); }, [view, week, people.data, teamRow.data, repo.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = canEdit && !sameEntry(form, { ...blank, ...savedEntry });
   const [saving, setSaving] = useState(false);
 
@@ -156,7 +161,7 @@ export default function WeeklyReport() {
       : await supabase.from('weekly_user_inputs').upsert({ week_start: week, user_id: me, meetings_booked, conversions, positive_responses, highlights, lowlights, next_week_plan, updated_at: now }, { onConflict: 'week_start,user_id' });
     setSaving(false);
     if (error) toast(/weekly_/.test(error.message) ? 'Run the latest SQL (010_weekly_user_inputs) in Supabase first' : 'Could not save: ' + error.message);
-    else { toast(isTeam ? 'Consolidated report saved' : 'Your report is saved'); people.reload(); teamRow.reload(); }
+    else { toast(isTeam ? 'Consolidated report saved' : 'Your report is saved'); people.reload(); teamRow.reload(); repo.reload(); }
   };
 
   /** Builds the consolidated report from everyone's entries: numbers added up, notes listed by person. */
@@ -168,7 +173,7 @@ export default function WeeklyReport() {
     const { error } = await supabase.from('weekly_inputs').upsert(row, { onConflict: 'week_start' });
     if (error) return toast(/generated_/.test(error.message) ? 'Run the latest SQL (010_weekly_user_inputs) in Supabase first' : 'Could not generate: ' + error.message);
     toast(`Consolidated report generated from ${list.length} report${list.length === 1 ? '' : 's'}`);
-    teamRow.reload();
+    teamRow.reload(); repo.reload();
   };
 
   const title = isTeam ? 'Consolidated team report' : `${memberName(person)}’s report${person === me ? ' (you)' : ''}`;
@@ -177,7 +182,7 @@ export default function WeeklyReport() {
     <>
       <div className="print:hidden">
         <PageHeader eyebrow="04 · Report and review" title="Weekly Report"
-          sub="Each person fills in their own week; anyone can then generate the consolidated team report and download it as a PDF."
+          sub="Each person fills in their own week; anyone can then generate the consolidated team report and download it as a PDF. The consolidated report keeps every week in the report repository, with the overall total till date."
           actions={<>
             <select className="field py-1.5 text-xs" value={week} onChange={e => setWeek(e.target.value)} aria-label="Week">
               <option value="overall">Overall (from the beginning)</option>
@@ -288,6 +293,8 @@ export default function WeeklyReport() {
             )}
           </>
         ))}
+        {isTeam && <ReportRepository rows={repoRows} loading={repo.loading} error={repo.error} week={week} thisWeek={thisWeek} teamSize={members.length}
+          onOpen={w => { setWeek(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
         <p className="hidden text-[10px] text-gray-500 print:block">Printed {new Date().toLocaleString('en-IN')} from the Retail Intelligence Radar.</p>
       </div>
     </>
