@@ -28,9 +28,10 @@ const nameOf = (m?: TeamMember) => !m ? 'Someone' : m.full_name || m.email.split
 const sameEntry = (a: Entry, b: Entry) => a.meetings_booked === b.meetings_booked && a.conversions === b.conversions && (a.positive_responses ?? null) === (b.positive_responses ?? null) && a.highlights === b.highlights && a.lowlights === b.lowlights && a.next_week_plan === b.next_week_plan;
 
 /** The week's numbers, read live; per person when userId is given. */
-function useWeekCounts(start: Date, userId: string | null) {
-  const from = start.toISOString(), to = addDays(start, 7).toISOString();
-  return useQuery<{ received: number; signals: number; added: number; extracted: number; extractedLabel: string }>(async () => {
+function useWeekCounts(start: Date | null, userId: string | null) {
+  // start = null: everything from the beginning.
+  const from = start ? start.toISOString() : '2000-01-01T00:00:00Z', to = start ? addDays(start, 7).toISOString() : addDays(new Date(), 1).toISOString();
+  return useQuery<{ received: number; signals: number; added: number; extracted: number; extractedLabel: string; sent: number | null; replied: number | null }>(async () => {
     let oq = supabase.from('opportunities').select('id', { count: 'exact', head: true }).gte('created_at', from).lt('created_at', to);
     if (userId) oq = oq.eq('created_by', userId);
     const [all, sig, opp] = await Promise.all([
@@ -48,8 +49,16 @@ function useWeekCounts(start: Date, userId: string | null) {
       const list = (ext.data ?? []) as unknown as { opportunity: { owner_id: string | null } | null }[];
       extracted = userId ? list.filter(c => c.opportunity?.owner_id === userId).length : list.length;
     }
+    // Campaign emails marked as sent and contacts marked as replied (by the person, if one is chosen).
+    const ev = async (event: string) => {
+      let eq = supabase.from('campaign_events').select('id', { count: 'exact', head: true }).eq('event', event).gte('created_at', from).lt('created_at', to);
+      if (userId) eq = eq.eq('user_id', userId);
+      const res = await eq;
+      return res.error ? null : res.count ?? 0;
+    };
+    const [sent, replied] = await Promise.all([ev('sent'), ev('replied')]);
     const error = all.error ?? sig.error ?? opp.error;
-    return { data: error ? null : { received: all.count ?? 0, signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel }, error };
+    return { data: error ? null : { received: all.count ?? 0, signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel, sent, replied }, error };
   }, [from, userId]);
 }
 
@@ -99,18 +108,19 @@ export default function WeeklyReport() {
   const thisWeek = ymd(mondayOf(new Date()));
   const weeks = useMemo(() => [...new Set([thisWeek, ymd(addDays(fromYmd(thisWeek), -7)), ...(reports.data ?? []).map(r => r.week_start)])].sort().reverse(), [reports.data, thisWeek]);
   const [week, setWeek] = useState(thisWeek);
-  const start = fromYmd(week);
-  const label = `${short(start)} – ${short(addDays(start, 6))} ${addDays(start, 6).getFullYear()}`;
+  const overall = week === 'overall';
+  const start = fromYmd(overall ? thisWeek : week);
+  const label = overall ? `from the beginning to ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : `${short(start)} – ${short(addDays(start, 6))} ${addDays(start, 6).getFullYear()}`;
 
   // Which report: 'team' (consolidated) or a person's user id. Default: your own.
   const [view, setView] = useState<string>('team');
   useEffect(() => { if (me) setView(me); }, [me]);
   const isTeam = view === 'team';
   const person = isTeam ? null : view;
-  const canEdit = isTeam || person === me;
+  const canEdit = !overall && (isTeam || person === me);
 
-  const people = useQuery<PersonEntry[]>(() => supabase.from('weekly_user_inputs').select('*').eq('week_start', week), [week]);
-  const teamRow = useQuery<TeamEntry | null>(() => supabase.from('weekly_inputs').select('*').eq('week_start', week).maybeSingle(), [week]);
+  const people = useQuery<PersonEntry[]>(() => overall ? supabase.from('weekly_user_inputs').select('*').limit(5000) : supabase.from('weekly_user_inputs').select('*').eq('week_start', week), [week]);
+  const teamRow = useQuery<TeamEntry | null>(() => overall ? Promise.resolve({ data: null, error: null }) : supabase.from('weekly_inputs').select('*').eq('week_start', week).maybeSingle(), [week]);
   const notSetUp = people.error && /weekly_user_inputs|does not exist|schema cache/i.test(people.error);
 
   /** Everyone's entries combined: numbers added up, notes listed by person. */
@@ -121,15 +131,21 @@ export default function WeeklyReport() {
     return { meetings_booked: sum('meetings_booked'), conversions: sum('conversions'), positive_responses: sum('positive_responses'), highlights: merge('highlights'), lowlights: merge('lowlights'), next_week_plan: merge('next_week_plan') };
   };
   const preview = isTeam && !teamRow.data;
-  const savedEntry: Entry = isTeam ? (teamRow.data ?? combined()) : ((people.data ?? []).find(p => p.user_id === person) ?? blank);
+  /** Overall: the typed-in numbers of every week added up (for one person, or everyone). */
+  const overallEntry = (): Entry => {
+    const list = (people.data ?? []).filter(p => isTeam || p.user_id === person);
+    const sum = (k: 'meetings_booked' | 'conversions' | 'positive_responses') => list.some(p => p[k] != null) ? list.reduce((t, p) => t + (p[k] ?? 0), 0) : null;
+    return { ...blank, meetings_booked: sum('meetings_booked'), conversions: sum('conversions'), positive_responses: sum('positive_responses') };
+  };
+  const savedEntry: Entry = overall ? overallEntry() : isTeam ? (teamRow.data ?? combined()) : ((people.data ?? []).find(p => p.user_id === person) ?? blank);
   const [form, setForm] = useState<Entry>(blank);
   useEffect(() => { setForm({ ...blank, ...savedEntry }); }, [view, week, people.data, teamRow.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = canEdit && !sameEntry(form, { ...blank, ...savedEntry });
   const [saving, setSaving] = useState(false);
 
-  const counts = useWeekCounts(start, person);
+  const counts = useWeekCounts(overall ? null : start, person);
   const report = (reports.data ?? []).find(r => r.week_start === week);
-  const submitted = (id: string) => (people.data ?? []).some(p => p.user_id === id);
+  const submitted = (id: string) => !overall && (people.data ?? []).some(p => p.user_id === id);
 
   const save = async () => {
     setSaving(true);
@@ -164,6 +180,7 @@ export default function WeeklyReport() {
           sub="Each person fills in their own week; anyone can then generate the consolidated team report and download it as a PDF."
           actions={<>
             <select className="field py-1.5 text-xs" value={week} onChange={e => setWeek(e.target.value)} aria-label="Week">
+              <option value="overall">Overall (from the beginning)</option>
               {weeks.map(w => <option key={w} value={w}>{w === thisWeek ? 'This week' : `Week of ${formatDate(w)}`}</option>)}
             </select>
             <button className="btn" onClick={() => window.print()}><Download className="h-3.5 w-3.5" /> Download PDF</button>
@@ -189,9 +206,9 @@ export default function WeeklyReport() {
 
       <div className="space-y-3">
         <div className="card p-5 print:shadow-none">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-500"><CalendarDays className="h-3.5 w-3.5" /> Retail Intelligence Radar · weekly report · {label}</div>
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-500"><CalendarDays className="h-3.5 w-3.5" /> Retail Intelligence Radar · {overall ? 'overall report' : 'weekly report'} · {label}</div>
           <h2 className="mt-1 text-lg font-bold text-[#172338]">{title}</h2>
-          {isTeam && (
+          {isTeam && !overall && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <span className="text-gray-600">Individual reports:</span>
               {members.map(m => (
@@ -205,27 +222,30 @@ export default function WeeklyReport() {
               </button>
             </div>
           )}
-          {preview && (people.data ?? []).length > 0 && <p className="mt-2 text-xs text-amber-700 print:hidden">Preview built from the individual reports. Click “Generate consolidated report” to save it; you can then edit it.</p>}
-          {!isTeam && !canEdit && <p className="mt-1 text-xs text-gray-500">Read only: only {memberName(person)} can change their report.</p>}
-          {isTeam && report?.report.summary && <p className="mt-3 text-[13px] leading-relaxed text-gray-700">{report.report.summary}</p>}
+          {overall && <p className="mt-2 text-xs text-gray-600">All activity since the radar started. Positive responses, meetings and conversions are the totals of every week's reports. Pick a week to see or edit its notes.</p>}
+          {!overall && preview && (people.data ?? []).length > 0 && <p className="mt-2 text-xs text-amber-700 print:hidden">Preview built from the individual reports. Click “Generate consolidated report” to save it; you can then edit it.</p>}
+          {!isTeam && !canEdit && !overall && <p className="mt-1 text-xs text-gray-500">Read only: only {memberName(person)} can change their report.</p>}
+          {isTeam && !overall && report?.report.summary && <p className="mt-3 text-[13px] leading-relaxed text-gray-700">{report.report.summary}</p>}
         </div>
 
         {counts.error && <ErrorNote message={counts.error} />}
-        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-7 print:grid-cols-7' : 'lg:grid-cols-5 print:grid-cols-5'}`}>
-          {isTeam && <Metric label="Total signals received" value={counts.loading ? '…' : counts.data?.received} sub="All news articles collected this week" />}
+        <div className={`grid grid-cols-2 gap-3 ${isTeam ? 'lg:grid-cols-5 print:grid-cols-5' : 'lg:grid-cols-4 print:grid-cols-4'}`}>
+          {isTeam && <Metric label="Total signals received" value={counts.loading ? '…' : counts.data?.received} sub={overall ? 'All news articles collected' : 'All news articles collected this week'} />}
           {isTeam && <Metric label="Relevant signals" value={counts.loading ? '…' : counts.data?.signals} sub="Scored as relevant retail leads" />}
           <Metric label="Added to the pipeline" value={counts.loading ? '…' : counts.data?.added} sub={isTeam ? 'New opportunities' : 'Opportunities they added'} />
           <Metric label="Contacts extracted for reach-out" value={counts.loading ? '…' : counts.data?.extracted} sub={counts.data?.extractedLabel} />
           <NumberBox label="Positive responses" value={form.positive_responses} onChange={v => setForm({ ...form, positive_responses: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Replies showing interest'} />
           <NumberBox label="Meetings booked" value={form.meetings_booked} onChange={v => setForm({ ...form, meetings_booked: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
           <NumberBox label="Conversions" value={form.conversions} onChange={v => setForm({ ...form, conversions: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
+          <Metric label="Emails marked as sent" value={counts.loading ? '…' : counts.data?.sent ?? '—'} sub={counts.data && counts.data.sent == null ? 'Run migration 014 in Supabase' : 'Email campaign, all steps'} />
+          <Metric label="Marked as replied" value={counts.loading ? '…' : counts.data?.replied ?? '—'} sub="Email campaign replies" />
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-3 print:grid-cols-1">
+        {!overall && <div className="grid gap-3 lg:grid-cols-3 print:grid-cols-1">
           <NoteBox label="Key highlights" value={form.highlights} onChange={v => setForm({ ...form, highlights: v })} readOnly={!canEdit} placeholder="Wins, good meetings, strong new leads…" />
           <NoteBox label="Lowlights" value={form.lowlights} onChange={v => setForm({ ...form, lowlights: v })} readOnly={!canEdit} placeholder="Lost deals, blockers, what did not work…" />
           <NoteBox label="Plan for next week" value={form.next_week_plan} onChange={v => setForm({ ...form, next_week_plan: v })} readOnly={!canEdit} placeholder="Accounts to push, meetings to book, follow-ups…" />
-        </div>
+        </div>}
 
         {canEdit && (
           <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
@@ -234,7 +254,7 @@ export default function WeeklyReport() {
           </div>
         )}
 
-        {isTeam && (reports.loading ? <Spinner /> : report && (
+        {isTeam && !overall && (reports.loading ? <Spinner /> : report && (
           <>
             {report.stats.top_signals.length > 0 && (
               <div className="card p-4 print:break-inside-avoid print:shadow-none">

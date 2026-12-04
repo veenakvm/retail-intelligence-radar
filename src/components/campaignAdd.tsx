@@ -7,6 +7,21 @@ import type { Contact, Opportunity } from '../lib/types';
 import { Dialog } from './overlay';
 import { ErrorNote, Spinner, useToast } from './ui';
 
+/** Puts the given contacts into the email campaign (first email due today). Skips people without an email,
+ *  marked do-not-contact, or already in the campaign. */
+export async function startCampaign(contacts: Contact[]): Promise<{ added: number; skipped: number; error?: string }> {
+  const ok = contacts.filter(c => c.email && !c.do_not_contact && c.campaign_status !== 'active');
+  if (!ok.length) return { added: 0, skipped: contacts.length };
+  const { error } = await supabase.from('contacts').update({ campaign_status: 'active', campaign_step: 0, campaign_next_due: new Date().toISOString().slice(0, 10), campaign_added_at: new Date().toISOString(), campaign_draft: null }).in('id', ok.map(c => c.id));
+  if (error) return { added: 0, skipped: contacts.length, error: /campaign_/.test(error.message) ? 'Run supabase/migrations/012_scoring_stages_campaigns.sql in Supabase first' : error.message };
+  return { added: ok.length, skipped: contacts.length - ok.length };
+}
+
+/** Logs campaign activity for the weekly report (ignored if the log table is not set up yet). */
+export async function logCampaign(rows: { contact_id: string; event: 'sent' | 'replied'; step: number }[]) {
+  if (rows.length) await supabase.from('campaign_events').insert(rows);
+}
+
 /** Mark people at the ticked pipeline accounts for the email campaign (first email + 4 follow-ups). */
 export function AddToCampaignDialog({ opps, onClose, onDone }: { opps: Opportunity[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();

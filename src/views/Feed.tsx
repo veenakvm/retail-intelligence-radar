@@ -9,7 +9,7 @@ import { OutreachDialog } from '../components/outreach';
 import { SERVICE_LINE_NAMES } from '../lib/serviceLines';
 import { Empty, ErrorNote, FitScore, PageHeader, ScoreExplanation, SignalBadge, Spinner, Tag, useToast } from '../components/ui';
 
-const PAGE = 50;
+const PAGE_SIZES = [50, 100, 200, 500];
 
 export default function Feed({ initialServiceLine, onFilterApplied }: { initialServiceLine?: string; onFilterApplied?: () => void } = {}) {
   const toast = useToast();
@@ -24,6 +24,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
   useEffect(() => { if (initialServiceLine) { setLine(initialServiceLine); setPage(0); onFilterApplied?.(); } }, [initialServiceLine, onFilterApplied]);
   const [showAll, setShowAll] = useState(false);
   const [page, setPage] = useState(0);
+  const [PAGE, setPageSize] = useState(() => { try { const v = Number(localStorage.getItem('feedPageSize')); return PAGE_SIZES.includes(v) ? v : 50; } catch { return 50; } });
   const [outreachFor, setOutreachFor] = useState<Signal | null>(null);
   const team = useTeam();
 
@@ -52,6 +53,12 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
   const { data, error, loading } = useQuery<Signal[]>(() => {
     if (onlySelected && selected.size) return supabase.from('signals').select('*').in('id', [...selected]).order('published_at', { ascending: false, nullsFirst: false });
     let query = supabase.from('signals').select('*');
+    query = applyFilters(query);
+    return query.order('published_at', { ascending: false, nullsFirst: false }).range(page * PAGE, page * PAGE + PAGE);
+  }, [search, country, sector, kind, line, days, minFit, showAll, page, PAGE, onlySelected, onlySelected ? selected.size : 0]);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function applyFilters<Q extends { eq: any; in: any; gte: any; textSearch: any }>(query: Q): Q {
     if (!showAll) query = query.eq('relevant', true);
     if (country) query = query.eq('country', country);
     if (sector) query = query.eq('sector', sector);
@@ -61,8 +68,22 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
     if (Number(minFit) > 0) query = query.gte('fit_score', Number(minFit));
     if (days !== 'all') query = query.gte('published_at', new Date(Date.now() - Number(days) * 86400000).toISOString());
     if (search) query = query.textSearch('search', search, { type: 'websearch', config: 'english' });
-    return query.order('published_at', { ascending: false, nullsFirst: false }).range(page * PAGE, page * PAGE + PAGE);
-  }, [search, country, sector, kind, line, days, minFit, showAll, page, onlySelected, onlySelected ? selected.size : 0]);
+    return query;
+  }
+
+  // Totals for the current filters: articles and distinct companies.
+  const totals = useQuery<{ articles: number; companies: number }>(async () => {
+    const { count, error: e } = await applyFilters(supabase.from('signals').select('id', { count: 'exact', head: true }));
+    if (e) return { data: null, error: e };
+    const names = new Set<string>();
+    for (let from = 0; from < Math.min(count ?? 0, 50000); from += 1000) {
+      const { data: part, error: e2 } = await applyFilters(supabase.from('signals').select('company')).not('company', 'is', null).range(from, from + 999);
+      if (e2) return { data: null, error: e2 };
+      (part ?? []).forEach((x: { company: string | null }) => { const n = (x.company ?? '').trim().toLowerCase(); if (n) names.add(n); });
+      if ((part ?? []).length < 1000) break;
+    }
+    return { data: { articles: count ?? 0, companies: names.size }, error: null };
+  }, [search, country, sector, kind, line, days, minFit, showAll]);
 
   const rows = onlySelected ? (data ?? []) : (data ?? []).slice(0, PAGE);
   const hasMore = (data ?? []).length > PAGE;
@@ -129,6 +150,13 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
             Include filtered-out articles
           </label>
         </form>
+      </div>
+
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-gray-500">Companies</div><div className="text-2xl font-bold">{totals.data ? totals.data.companies.toLocaleString('en-IN') : '…'}</div><div className="text-[11px] text-gray-500">with the filters above</div></div>
+        <div className="card px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-gray-500">Articles</div><div className="text-2xl font-bold">{totals.data ? totals.data.articles.toLocaleString('en-IN') : '…'}</div><div className="text-[11px] text-gray-500">{showAll ? 'including filtered-out' : 'relevant signals'}</div></div>
+        <div className="card px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-gray-500">In pipeline</div><div className="text-2xl font-bold">{(opps.data ?? []).length}</div><div className="text-[11px] text-gray-500">open accounts</div></div>
+        <div className="card px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-gray-500">Sectors covered</div><div className="text-2xl font-bold">{SECTORS.length - 1}</div><div className="text-[11px] text-gray-500">India and USA</div></div>
       </div>
 
       {selected.size > 0 && (
@@ -201,8 +229,14 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
         </table>
       </div>
       <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-        <span>{onlySelected ? `${rows.length} selected articles` : `Page ${page + 1}`}</span>
-        <div className="flex gap-2">
+        <span>{onlySelected ? `${rows.length} selected articles` : `Page ${page + 1}${totals.data ? ` of ${Math.max(1, Math.ceil(totals.data.articles / PAGE))} · showing ${page * PAGE + 1}–${page * PAGE + rows.length} of ${totals.data.articles.toLocaleString('en-IN')}` : ''}`}</span>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5">Per page
+            <select className="field w-auto py-1 text-xs" value={PAGE} aria-label="Articles per page"
+              onChange={e => { const v = Number(e.target.value); setPageSize(v); setPage(0); try { localStorage.setItem('feedPageSize', String(v)); } catch { /* ignore */ } }}>
+              {PAGE_SIZES.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
           <button className="btn" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
           <button className="btn" disabled={!hasMore || onlySelected} onClick={() => setPage(p => p + 1)}>Next</button>
         </div>

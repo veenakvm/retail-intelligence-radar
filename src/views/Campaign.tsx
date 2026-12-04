@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Download, Loader2, Mail, MessageSquareReply, Send, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, ListChecks, Loader2, Mail, MessageSquareReply, Search, Send, Sparkles, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv, formatDate } from '../lib/format';
@@ -7,6 +7,7 @@ import { EMAIL_PLAYBOOK, EMAIL_SEQUENCE } from '../lib/algoqa';
 import { whoTheyAre } from '../lib/icp';
 import type { Contact } from '../lib/types';
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
+import { logCampaign } from '../components/campaignAdd';
 
 type CampaignContact = Contact & {
   campaign_status: string; campaign_step: number; campaign_next_due: string | null; campaign_last_sent_at: string | null;
@@ -28,6 +29,10 @@ export default function Campaign() {
   const [draft, setDraft] = useState<{ subject: string; body: string; step: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showStrategy, setShowStrategy] = useState(false);
+  const [emailFilter, setEmailFilter] = useState<'all' | 'with' | 'without'>('all');
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<string | null>(null);
   const notSetUp = list.error && /campaign_|stage|schema cache/i.test(list.error);
 
   const rows = list.data ?? [];
@@ -37,7 +42,12 @@ export default function Campaign() {
     replied: rows.filter(c => c.campaign_status === 'replied'),
     finished: rows.filter(c => c.campaign_status === 'completed' || c.campaign_status === 'stopped'),
   }), [rows]);
-  const shown = groups[tab];
+  const shown = groups[tab].filter(c =>
+    (emailFilter === 'all' || (emailFilter === 'with' ? !!c.email : !c.email)) &&
+    (!q || [c.full_name, c.company, c.role, c.email].join(' ').toLowerCase().includes(q.toLowerCase())));
+  const pickedRows = shown.filter(c => picked.has(c.id));
+  const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allPicked = shown.length > 0 && shown.every(c => picked.has(c.id));
   const sent = rows.reduce((t, c) => t + (c.campaign_step || 0), 0);
 
   const update = async (c: CampaignContact, patch: Record<string, unknown>, msg: string) => {
@@ -58,10 +68,22 @@ export default function Campaign() {
     await supabase.from('contacts').update({ campaign_draft: email }).eq('id', c.id);
   };
 
+  const sentPatch = (c: CampaignContact) => {
+    const step = (c.campaign_step || 0) + 1;
+    const next = EMAIL_SEQUENCE.find(s => s.step === step + 1);
+    const cur = EMAIL_SEQUENCE.find(s => s.step === step)!;
+    return {
+      campaign_step: step, campaign_last_sent_at: new Date().toISOString(), campaign_draft: null,
+      campaign_status: next ? 'active' : 'completed', campaign_next_due: next ? addDays(next.day - cur.day) : null,
+      ...(!c.stage || c.stage === 'New' || c.stage === 'Ready to contact' ? { stage: 'Contacted' } : {}),
+    };
+  };
+
   const markSent = async (c: CampaignContact) => {
     const step = (c.campaign_step || 0) + 1;
     const next = EMAIL_SEQUENCE.find(s => s.step === step + 1);
     const cur = EMAIL_SEQUENCE.find(s => s.step === step)!;
+    await logCampaign([{ contact_id: c.id, event: 'sent', step }]);
     await update(c, {
       campaign_step: step, campaign_last_sent_at: new Date().toISOString(), campaign_draft: null,
       campaign_status: next ? 'active' : 'completed', campaign_next_due: next ? addDays(next.day - cur.day) : null,
@@ -69,6 +91,44 @@ export default function Campaign() {
     }, next ? `Email ${step} marked as sent. Next email due ${formatDate(addDays(next.day - cur.day))}` : 'Last email sent: campaign completed for this contact');
     setOpen(null); setDraft(null);
   };
+
+  /** Bulk actions on the ticked people in the current tab. */
+  const bulkWrite = async () => {
+    const todo = pickedRows.filter(c => c.campaign_status === 'active' && c.email && c.campaign_draft?.step !== (c.campaign_step || 0) + 1);
+    let done = 0, failed = 0;
+    for (const c of todo) {
+      setBulk(`Writing ${done + failed + 1} of ${todo.length}…`);
+      const step = (c.campaign_step || 0) + 1;
+      const { data, error } = await supabase.functions.invoke('outreach', { body: { opportunity_id: c.opportunity_id, signal_id: c.opportunity?.signal_id, contact: { name: c.full_name, role: c.role }, sequence_step: step } });
+      if (error || !data?.email) { failed++; continue; }
+      await supabase.from('contacts').update({ campaign_draft: (data as { email: unknown }).email }).eq('id', c.id);
+      done++;
+    }
+    setBulk(null); list.reload();
+    toast(`${done} email${done === 1 ? '' : 's'} written${failed ? `, ${failed} failed` : ''}${todo.length < pickedRows.length ? ` (${pickedRows.length - todo.length} skipped: no email, not active or already written)` : ''}. Use “Export selected” to send them.`);
+  };
+  const bulkSent = async () => {
+    const todo = pickedRows.filter(c => c.campaign_status === 'active' && c.email);
+    if (!todo.length) return toast('Tick active people with an email first');
+    if (!confirm(`Mark the next email as sent for ${todo.length} people?`)) return;
+    setBulk('Saving…');
+    await logCampaign(todo.map(c => ({ contact_id: c.id, event: 'sent' as const, step: (c.campaign_step || 0) + 1 })));
+    let failed = 0;
+    for (const c of todo) { const { error } = await supabase.from('contacts').update(sentPatch(c)).eq('id', c.id); if (error) failed++; }
+    setBulk(null); setPicked(new Set()); list.reload();
+    toast(`${todo.length - failed} marked as sent; next emails scheduled${failed ? ` (${failed} failed)` : ''}`);
+  };
+  const bulkStatus = async (status: 'replied' | 'stopped') => {
+    const todo = pickedRows.filter(c => c.campaign_status === 'active');
+    if (!todo.length) return toast('Tick active people first');
+    setBulk('Saving…');
+    if (status === 'replied') await logCampaign(todo.map(c => ({ contact_id: c.id, event: 'replied' as const, step: c.campaign_step || 0 })));
+    const { error } = await supabase.from('contacts').update({ campaign_status: status, campaign_next_due: null, ...(status === 'replied' ? { stage: 'Responded' } : {}) }).in('id', todo.map(c => c.id));
+    setBulk(null); setPicked(new Set()); list.reload();
+    toast(error ? 'Could not save: ' + error.message : `${todo.length} ${status === 'replied' ? 'marked as replied' : 'stopped'}`);
+  };
+  const exportSelected = () => downloadCsv(`campaign-selected-${today()}.csv`, ['Company', 'Contact person', 'Job title', 'Email', 'Email no.', 'Subject', 'Body'],
+    pickedRows.map(c => [c.company, c.full_name, c.role, c.email, `${(c.campaign_step || 0) + 1} of 5`, c.campaign_draft?.subject ?? '', c.campaign_draft?.body ?? '']));
 
   const exportDue = () => downloadCsv(`campaign-due-${today()}.csv`, ['Company', 'Contact person', 'Job title', 'Email', 'Email no.', 'Subject', 'Body'],
     groups.due.map(c => [c.company, c.full_name, c.role, c.email, `${(c.campaign_step || 0) + 1} of 5`, c.campaign_draft?.subject ?? '', c.campaign_draft?.body ?? '']));
@@ -81,7 +141,7 @@ export default function Campaign() {
   return (
     <>
       <PageHeader eyebrow="03 · Reach out and win" title={<>Email campaign <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{rows.length}</span></>}
-        sub={`${groups.due.length} emails due · ${sent} sent · ${groups.replied.length} replied. Add people from the Opportunity Pipeline: tick accounts, then “Add to email campaign”.`}
+        sub={`${groups.due.length} emails due · ${sent} sent · ${groups.replied.length} replied. Add people from Contacts (tick them, then “Start email campaign”) or from the Opportunity Pipeline.`}
         actions={<>
           <button className="btn" onClick={() => setShowStrategy(v => !v)}>{showStrategy ? 'Hide strategy' : 'Show the strategy'}</button>
           <button className="btn" onClick={exportDue} disabled={!groups.due.length}><Download className="h-3.5 w-3.5" /> Export due emails</button>
@@ -115,9 +175,37 @@ export default function Campaign() {
         ))}
       </div>
 
+      <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
+        <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+          <input type="checkbox" className="accent-brand-500" checked={allPicked} disabled={!shown.length} aria-label="Select all shown"
+            onChange={e => setPicked(p => { const n = new Set(p); shown.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} />
+          Select all ({shown.length})
+        </label>
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input className="field pl-8" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, company, email…" />
+        </div>
+        <select className="field w-auto" value={emailFilter} onChange={e => setEmailFilter(e.target.value as 'all' | 'with' | 'without')} aria-label="Email address">
+          <option value="all">Everyone</option><option value="with">Has an email address</option><option value="without">No email address yet</option>
+        </select>
+      </div>
+      {pickedRows.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-2.5 text-xs">
+          <ListChecks className="h-4 w-4 text-brand-600" /><b>{pickedRows.length} selected</b>
+          {bulk ? <span className="flex items-center gap-1.5 text-gray-600"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {bulk}</span> : <>
+            {tab === 'due' && <button className="btn-primary" onClick={bulkWrite}><Sparkles className="h-3.5 w-3.5" /> Write emails</button>}
+            <button className="btn" onClick={exportSelected}><Download className="h-3.5 w-3.5" /> Export selected (for sending)</button>
+            {(tab === 'due' || tab === 'waiting') && <button className="btn" onClick={bulkSent}><Send className="h-3.5 w-3.5" /> Mark next email as sent</button>}
+            {(tab === 'due' || tab === 'waiting') && <button className="btn" onClick={() => bulkStatus('replied')}><MessageSquareReply className="h-3.5 w-3.5" /> Replied</button>}
+            {(tab === 'due' || tab === 'waiting') && <button className="btn" onClick={() => bulkStatus('stopped')}><X className="h-3.5 w-3.5" /> Stop</button>}
+            <button className="btn ml-auto" onClick={() => setPicked(new Set())}>Clear</button>
+          </>}
+        </div>
+      )}
+
       {list.error && !notSetUp && <ErrorNote message={list.error} />}
       {list.loading ? <Spinner /> : shown.length === 0 ? (
-        <div className="card"><Empty>{rows.length ? 'Nobody here.' : 'No one in the campaign yet. In the Opportunity Pipeline, tick the accounts to email and click “Add to email campaign”.'}</Empty></div>
+        <div className="card"><Empty>{rows.length ? (groups[tab].length ? 'Nobody matches the filters.' : 'Nobody here.') : 'No one in the campaign yet. In the Opportunity Pipeline, tick the accounts to email and click “Add to email campaign”.'}</Empty></div>
       ) : (
         <div className="space-y-2">
           {shown.map(c => {
@@ -126,6 +214,7 @@ export default function Campaign() {
             return (
               <div key={c.id} className="card p-3">
                 <div className="flex flex-wrap items-start gap-3">
+                  <input type="checkbox" className="mt-1 accent-brand-500" checked={picked.has(c.id)} onChange={() => togglePick(c.id)} aria-label={`Select ${c.full_name}`} />
                   <div className="min-w-[220px] flex-1 text-xs">
                     <div className="text-sm font-bold">{c.full_name} <span className="font-normal text-gray-500">· {c.role || 'title not known'}</span></div>
                     <div className="font-semibold text-brand-600">{c.company}</div>
@@ -143,7 +232,7 @@ export default function Campaign() {
                         {busy === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {c.campaign_draft?.step === next ? `Open email ${next}` : `Write email ${next}`}
                       </button>
                     )}
-                    {c.campaign_status === 'active' && <button className="btn" onClick={() => update(c, { campaign_status: 'replied', campaign_next_due: null, stage: 'Responded' }, `${c.full_name} marked as replied: campaign stopped for them`)}><MessageSquareReply className="h-3.5 w-3.5" /> Replied</button>}
+                    {c.campaign_status === 'active' && <button className="btn" onClick={async () => { await logCampaign([{ contact_id: c.id, event: 'replied', step: c.campaign_step || 0 }]); await update(c, { campaign_status: 'replied', campaign_next_due: null, stage: 'Responded' }, `${c.full_name} marked as replied: campaign stopped for them`); }}><MessageSquareReply className="h-3.5 w-3.5" /> Replied</button>}
                     {c.campaign_status === 'active' && <button className="btn" onClick={() => update(c, { campaign_status: 'stopped', campaign_next_due: null }, 'Stopped')}><X className="h-3.5 w-3.5" /> Stop</button>}
                     {c.campaign_status !== 'active' && <button className="btn" onClick={() => update(c, { campaign_status: '', campaign_step: 0, campaign_next_due: null, campaign_draft: null }, 'Removed from the campaign')}>Remove</button>}
                   </div>

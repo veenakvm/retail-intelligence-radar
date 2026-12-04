@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Columns3, Download, FileInput, List, Search, Sparkles, Upload, UserPlus } from 'lucide-react';
+import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Sparkles, Table2, Upload, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
@@ -10,6 +10,7 @@ import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
+import { startCampaign } from '../components/campaignAdd';
 
 /** Contact stages, like the pipeline. Drag cards between them. */
 export const CONTACT_STAGES = [
@@ -31,7 +32,11 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [apollo, setApollo] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [layout, setLayout] = useState<'board' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'list') || 'board'; } catch { return 'board'; } });
+  const [layout, setLayout] = useState<'board' | 'table' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'table' | 'list') || 'board'; } catch { return 'board'; } });
+  const [stage, setStage] = useState('');
+  const [emailFilter, setEmailFilter] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
   const [agency, setAgency] = useState(false);
 
@@ -45,6 +50,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const companies = useMemo(() => [...new Set([...(data ?? []).map(c => c.company), ...(opps.data ?? []).map(o => o.company)])].sort(), [data, opps.data]);
   const rows = (data ?? []).filter(c =>
     (!company || c.company === company) &&
+    (!stage || stageOf(c) === stage) &&
+    (!emailFilter || (emailFilter === 'with' ? !!c.email : !c.email)) &&
     (!q || [c.full_name, c.role, c.company, c.email, c.phone, c.notes].join(' ').toLowerCase().includes(q.toLowerCase())));
 
   // Group by company for scanning.
@@ -62,6 +69,18 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
     ['Company', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
     rows.map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.email, c.phone, c.source, c.notes, c.id]));
+
+  const pickedRows = rows.filter(c => picked.has(c.id));
+  const allPicked = rows.length > 0 && rows.every(c => picked.has(c.id));
+  const toCampaign = async () => {
+    const r = await startCampaign(pickedRows);
+    if (r.error) return toast('Could not start: ' + r.error);
+    toast(`${r.added} added to the email campaign${r.skipped ? ` · ${r.skipped} skipped (no email, do not contact, or already in it)` : ''}. Open “Email campaign” to write the first emails.`);
+    setPicked(new Set()); reload();
+  };
+  const exportPicked = () => downloadCsv(`contacts-selected-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['Company', 'Name', 'Title', 'Who they are', 'Stage', 'LinkedIn profile', 'Email', 'Phone', 'Notes', 'Contact ID'],
+    pickedRows.map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, stageOf(c), c.linkedin_url, c.email, c.phone, c.notes, c.id]));
 
   const missingTable = error && error.includes('contacts');
 
@@ -86,14 +105,38 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="">All companies</option>
           {companies.map(c => <option key={c}>{c}</option>)}
         </select>
+        <select className="field w-auto" value={stage} onChange={e => setStage(e.target.value)} aria-label="Stage">
+          <option value="">All stages</option>
+          {CONTACT_STAGES.map(st => <option key={st.title}>{st.title}</option>)}
+        </select>
+        <select className="field w-auto" value={emailFilter} onChange={e => setEmailFilter(e.target.value)} aria-label="Email address">
+          <option value="">Any email</option><option value="with">Has an email address</option><option value="without">No email address yet</option>
+        </select>
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Layout">
-          {(['board', 'list'] as const).map(l => (
+          {(['board', 'table', 'list'] as const).map(l => (
             <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l}
               className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold ${layout === l ? 'bg-brand-50 text-brand-600' : 'text-gray-500 hover:text-gray-800'}`}>
-              {l === 'board' ? <Columns3 className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />} {l === 'board' ? 'Board' : 'By company'}
+              {l === 'board' ? <Columns3 className="h-3.5 w-3.5" /> : l === 'table' ? <Table2 className="h-3.5 w-3.5" /> : <List className="h-3.5 w-3.5" />} {l === 'board' ? 'Board' : l === 'table' ? 'Table' : 'By company'}
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+        <label className="flex items-center gap-1.5 font-semibold text-gray-600">
+          <input type="checkbox" className="accent-brand-500" checked={allPicked} disabled={!rows.length} aria-label="Select all shown"
+            onChange={e => setPicked(p => { const n = new Set(p); rows.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} />
+          Select all shown ({rows.length})
+        </label>
+        {pickedRows.length > 0 && (
+          <div className="flex flex-1 flex-wrap items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/60 p-2">
+            <ListChecks className="h-4 w-4 text-brand-600" /><b>{pickedRows.length} selected</b>
+            <span className="text-gray-600">· {pickedRows.filter(c => c.email).length} with email</span>
+            <button className="btn-primary" onClick={toCampaign}><Mail className="h-3.5 w-3.5" /> Start email campaign</button>
+            <button className="btn" onClick={exportPicked}><Download className="h-3.5 w-3.5" /> Export selected</button>
+            <button className="btn ml-auto" onClick={() => setPicked(new Set())}><X className="h-3.5 w-3.5" /> Clear</button>
+          </div>
+        )}
       </div>
 
       {missingTable
@@ -134,7 +177,10 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
                         className={`cursor-pointer rounded-lg border border-line bg-white p-2.5 text-xs shadow-[0_1px_2px_rgb(15_23_42/0.05)] hover:border-brand-500 ${dragId === c.id ? 'opacity-50' : ''}`} onClick={() => setEditing(c)}
                         onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setEditing(c)} tabIndex={0}>
                         <div className="flex items-start justify-between gap-1">
-                          <span className="font-bold text-gray-900">{c.full_name}</span>
+                          <span className="flex items-start gap-1.5">
+                            <input type="checkbox" className="mt-0.5 accent-brand-500" checked={picked.has(c.id)} onClick={e => e.stopPropagation()} onChange={() => togglePick(c.id)} aria-label={`Select ${c.full_name}`} />
+                            <span className="font-bold text-gray-900">{c.full_name}</span>
+                          </span>
                           <span className="flex gap-1">
                             {c.campaign_status === 'active' && <span className="rounded bg-brand-50 px-1 text-[9px] font-semibold text-brand-600">campaign</span>}
                             {c.agency_sent_at && <span className="rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500">sent</span>}
@@ -156,6 +202,31 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
               );
             })}
           </div>
+        </div>
+      ) : layout === 'table' ? (
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[1000px] text-xs">
+            <thead><tr>
+              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Stage</th>
+              <th className="th">Email</th><th className="th">Phone</th><th className="th">LinkedIn</th><th className="th">Campaign</th><th className="th w-10"></th>
+            </tr></thead>
+            <tbody>
+              {rows.map(c => (
+                <tr key={c.id} className={picked.has(c.id) ? 'bg-brand-50/40' : ''}>
+                  <td className="td"><input type="checkbox" className="accent-brand-500" checked={picked.has(c.id)} onChange={() => togglePick(c.id)} aria-label={`Select ${c.full_name}`} /></td>
+                  <td className="td font-semibold">{c.full_name}{c.do_not_contact && <div className="text-[10px] font-semibold text-red-600">do not contact</div>}</td>
+                  <td className="td">{c.role || '—'}<div className="text-[10px] text-gray-500">{whoTheyAre(c.role).label}</div></td>
+                  <td className="td font-semibold text-brand-600">{c.company}</td>
+                  <td className="td whitespace-nowrap">{stageOf(c)}</td>
+                  <td className="td">{c.email ? <a className="hover:text-brand-600" href={`mailto:${c.email}`}>{c.email}</a> : <span className="text-gray-400">—</span>}</td>
+                  <td className="td whitespace-nowrap">{c.phone || <span className="text-gray-400">—</span>}</td>
+                  <td className="td">{c.linkedin_url ? <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="font-semibold text-[#0a66c2] hover:underline">Profile</a> : <span className="text-gray-400">—</span>}</td>
+                  <td className="td whitespace-nowrap text-[11px]">{c.campaign_status === 'active' ? `Email ${(c.campaign_step || 0) + 1} of 5 next` : c.campaign_status ? c.campaign_status : '—'}</td>
+                  <td className="td"><button className="rounded p-1 text-gray-400 hover:text-brand-600" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing(c)}><Pencil className="h-3.5 w-3.5" /></button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="space-y-4">

@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
     ? `Service line to lead with: ${line.name}. ${line.summary} It covers: ${line.covers.join('; ')}. Good discovery questions: ${line.questions.join(' ')}`
     : `Choose the most fitting of these service lines: ${SERVICE_LINES.map(l => `${l.name} (${l.summary})`).join('; ')}`;
   // The retail division's typical pain, how algoQA helps and a good question (from the AlgoShack deck).
-  const sectorToDivision: Record<string, string> = { 'Jewellery': 'Jewellery', 'Fashion & Apparel': 'Fashion and apparel', 'Beauty & Cosmetics': 'Beauty and care', 'Electronics': 'Electronics', 'Grocery & Supermarkets': 'Quick commerce', 'E-commerce & D2C': 'Marketplaces' };
+  const sectorToDivision: Record<string, string> = { 'Jewellery': 'Jewellery', 'Fashion & Apparel': 'Fashion and apparel', 'Beauty & Cosmetics': 'Beauty and care', 'Electronics': 'Electronics', 'Grocery & Supermarkets': 'Quick commerce', 'Quick Commerce': 'Quick commerce', 'E-commerce & D2C': 'Marketplaces', 'Marketplaces': 'Marketplaces', 'Home & Furniture': 'Home and furniture', 'Pharmacy & Health': 'Pharmacy', 'Food & Restaurants': 'Food delivery', 'Consumer Goods & FMCG': 'Consumer goods', 'Department Stores & Value Retail': 'Fashion and apparel', 'Sports, Toys & Lifestyle': 'Consumer goods', 'Travel & Ticketing': 'Travel and tickets', 'Logistics & Delivery': 'Logistics apps' };
   const division = (opportunity?.retail_division as string) || sectorToDivision[(signal?.sector as string) ?? ''] || '';
   const value = valueFor(division);
   const divisionNote = value

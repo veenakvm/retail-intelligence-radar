@@ -21,7 +21,7 @@ export interface ArticleToClassify {
   published_at: string | null;
 }
 
-const SECTORS = ['Jewellery', 'Fashion & Apparel', 'Grocery & Supermarkets', 'Beauty & Cosmetics', 'E-commerce & D2C', 'Electronics', 'Other'] as const;
+const SECTORS = ['Jewellery', 'Fashion & Apparel', 'Grocery & Supermarkets', 'Quick Commerce', 'Beauty & Cosmetics', 'E-commerce & D2C', 'Marketplaces', 'Electronics', 'Home & Furniture', 'Pharmacy & Health', 'Food & Restaurants', 'Consumer Goods & FMCG', 'Department Stores & Value Retail', 'Sports, Toys & Lifestyle', 'Travel & Ticketing', 'Logistics & Delivery', 'Other'] as const;
 const SIGNALS = ['Investment', 'Expansion', 'Technology', 'Acquisition', 'Other'] as const;
 
 const Classification = z.object({

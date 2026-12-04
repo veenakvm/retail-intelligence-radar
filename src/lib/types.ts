@@ -1,4 +1,4 @@
-export const SECTORS = ['Jewellery', 'Fashion & Apparel', 'Grocery & Supermarkets', 'Beauty & Cosmetics', 'E-commerce & D2C', 'Electronics'] as const;
+export const SECTORS = ['Jewellery', 'Fashion & Apparel', 'Grocery & Supermarkets', 'Quick Commerce', 'Beauty & Cosmetics', 'E-commerce & D2C', 'Marketplaces', 'Electronics', 'Home & Furniture', 'Pharmacy & Health', 'Food & Restaurants', 'Consumer Goods & FMCG', 'Department Stores & Value Retail', 'Sports, Toys & Lifestyle', 'Travel & Ticketing', 'Logistics & Delivery', 'Other'] as const;
 export const SIGNAL_TYPES = ['Investment', 'Expansion', 'Technology', 'Acquisition'] as const;
 export const STAGES = ['Research', 'To validate', 'Engaged', 'Qualified', 'Closed'] as const;
 export const PRIORITIES = ['High', 'Medium', 'Low'] as const;

@@ -2,11 +2,21 @@
 
 export const SECTORS = [
   { name: 'Jewellery', terms: ['jewellery', 'jewelry', 'jeweller'] },
-  { name: 'Fashion & Apparel', terms: ['fashion retailer', 'apparel brand', 'clothing retailer'] },
-  { name: 'Grocery & Supermarkets', terms: ['supermarket', 'grocery retailer', 'quick commerce'] },
-  { name: 'Beauty & Cosmetics', terms: ['beauty brand', 'cosmetics brand', 'beauty retailer'] },
+  { name: 'Fashion & Apparel', terms: ['fashion retailer', 'apparel brand', 'clothing retailer', 'footwear brand'] },
+  { name: 'Grocery & Supermarkets', terms: ['supermarket', 'grocery retailer', 'hypermarket'] },
+  { name: 'Quick Commerce', terms: ['quick commerce', 'q-commerce', 'instant delivery app'] },
+  { name: 'Beauty & Cosmetics', terms: ['beauty brand', 'cosmetics brand', 'beauty retailer', 'personal care brand'] },
   { name: 'E-commerce & D2C', terms: ['D2C brand', 'e-commerce company', 'online retailer'] },
-  { name: 'Electronics', terms: ['electronics retailer', 'consumer electronics chain'] },
+  { name: 'Marketplaces', terms: ['online marketplace', 'e-commerce marketplace', 'social commerce'] },
+  { name: 'Electronics', terms: ['electronics retailer', 'consumer electronics chain', 'mobile phone retailer'] },
+  { name: 'Home & Furniture', terms: ['furniture retailer', 'home decor brand', 'home improvement retailer', 'furnishing brand'] },
+  { name: 'Pharmacy & Health', terms: ['pharmacy chain', 'online pharmacy', 'eyewear retailer', 'wellness brand'] },
+  { name: 'Food & Restaurants', terms: ['restaurant chain', 'QSR chain', 'food delivery', 'cafe chain'] },
+  { name: 'Consumer Goods & FMCG', terms: ['FMCG company', 'consumer goods company', 'consumer durables brand'] },
+  { name: 'Department Stores & Value Retail', terms: ['department store', 'value retailer', 'discount retailer', 'retail chain'] },
+  { name: 'Sports, Toys & Lifestyle', terms: ['sporting goods retailer', 'toy retailer', 'lifestyle brand', 'stationery brand'] },
+  { name: 'Travel & Ticketing', terms: ['travel booking app', 'online travel company', 'ticketing platform'] },
+  { name: 'Logistics & Delivery', terms: ['last-mile delivery', 'e-commerce logistics', 'delivery app'] },
 ] as const;
 
 export const SIGNALS = [
@@ -138,7 +148,8 @@ export const RETAIL_KEYWORDS = [
   'retail', 'retailer', 'store', 'stores', 'showroom', 'outlet', 'mall', 'brand', 'd2c', 'dtc', 'e-commerce', 'ecommerce',
   'quick commerce', 'q-commerce', 'grocery', 'supermarket', 'hypermarket', 'jewel', 'apparel', 'fashion', 'clothing', 'footwear',
   'beauty', 'cosmetic', 'skincare', 'personal care', 'electronics', 'consumer brand', 'consumer durables', 'fmcg', 'omnichannel',
-  'marketplace', 'shopping',
+  'marketplace', 'shopping', 'furniture', 'home decor', 'pharmacy', 'eyewear', 'restaurant', 'qsr', 'cafe', 'food delivery',
+  'department store', 'toy', 'sporting goods', 'travel', 'ticketing', 'delivery', 'logistics', 'consumer goods', 'wellness',
 ];
 
 /**
