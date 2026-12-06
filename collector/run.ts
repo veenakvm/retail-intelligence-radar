@@ -3,6 +3,7 @@ import { fetchGoogleNews, fetchGdelt, fetchSec, fetchPressReleases, fetchNewsFee
 import { classifyAll, MODEL, useParameters } from './classify.ts';
 import { loadParameters } from './scoring.ts';
 import { MAX_CLASSIFY } from './config.ts';
+import { budgetAllows } from './usage.ts';
 import { SERVICE_LINE_NAMES, toServiceLine } from '../src/lib/serviceLines.ts';
 import { AUTO_PIPELINE_MIN_FIT, AUTO_PIPELINE_MAX_PER_RUN, priorityForScore } from '../src/lib/icp.ts';
 
@@ -111,6 +112,7 @@ async function main() {
     let results: Awaited<ReturnType<typeof classifyAll>>['results'] = new Map();
     let classifyErrors: string[] = [];
     try {
+      if (!(await budgetAllows('core'))) throw new Error('Monthly AI budget reached: articles were saved and will be classified next month or when the cap is raised (Usage & cost).');
       ({ results, errors: classifyErrors } = await classifyAll(toClassify));
     } catch (e) {
       classifyErrors = [(e as Error).message];

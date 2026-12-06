@@ -6,10 +6,10 @@ import { downloadCsv } from '../lib/format';
 import { ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 
 interface MonthRow { month: string; activity: string; source: string; calls: number; input_tokens: number; output_tokens: number; web_searches: number; cost_usd: number }
-interface Settings { usd_inr: number; markup_pct: number; gst_pct: number; bill_from: string; bill_to: string; gstin: string; notes: string }
+interface Settings { usd_inr: number; markup_pct: number; gst_pct: number; bill_from: string; bill_to: string; gstin: string; notes: string; monthly_cap_inr?: number; extras_pct?: number; search_stop_pct?: number }
 interface Manual { id: string; created_at: string; activity: string; detail: string | null; cost_usd: number }
 
-const DEFAULTS: Settings = { usd_inr: 88, markup_pct: 0, gst_pct: 18, bill_from: '', bill_to: '', gstin: '', notes: '' };
+const DEFAULTS: Settings = { usd_inr: 88, markup_pct: 0, gst_pct: 18, bill_from: '', bill_to: '', gstin: '', notes: '', monthly_cap_inr: 3500, extras_pct: 23, search_stop_pct: 80 };
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (n: number) => Math.round(n).toLocaleString('en-IN');
 const monthName = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }); };
@@ -43,6 +43,15 @@ export default function UsageCost() {
   }, [rows.data, period]);
 
   const factor = (Number(s.usd_inr) || 0) * (1 + (Number(s.markup_pct) || 0) / 100);
+  // Monthly budget: this month's AI cost in rupees including tax and overseas card charges.
+  const budgetSetUp = saved.data != null && 'monthly_cap_inr' in (saved.data as object);
+  const cap = Number(s.monthly_cap_inr) || 0;
+  const realRate = (Number(s.usd_inr) || 0) * (1 + (Number(s.extras_pct) || 0) / 100);
+  const monthUsd = (rows.data ?? []).filter(r => r.month === thisMonth()).reduce((t, r) => t + Number(r.cost_usd), 0);
+  const monthInr = monthUsd * realRate;
+  const usedPct = cap ? Math.min(100, 100 * monthInr / cap) : 0;
+  const searchStop = cap * (Number(s.search_stop_pct) || 0) / 100;
+  const consoleUsd = realRate ? Math.floor(cap / realRate) : 0;
   const amount = (usd: number) => usd * factor;
   const totalUsd = lines.reduce((t, l) => t + l.cost_usd, 0);
   const subtotal = amount(totalUsd);
@@ -55,7 +64,9 @@ export default function UsageCost() {
 
   const saveSettings = async () => {
     setBusy(true);
-    const { error } = await supabase.from('billing_settings').update({ ...s, usd_inr: Number(s.usd_inr) || 0, markup_pct: Number(s.markup_pct) || 0, gst_pct: Number(s.gst_pct) || 0, updated_at: new Date().toISOString() }).eq('id', 1);
+    const { monthly_cap_inr, extras_pct, search_stop_pct, ...rest } = s;
+    const { error } = await supabase.from('billing_settings').update({ ...rest, usd_inr: Number(s.usd_inr) || 0, markup_pct: Number(s.markup_pct) || 0, gst_pct: Number(s.gst_pct) || 0, updated_at: new Date().toISOString(),
+      ...(budgetSetUp ? { monthly_cap_inr: Number(monthly_cap_inr) || 0, extras_pct: Number(extras_pct) || 0, search_stop_pct: Math.min(100, Number(search_stop_pct) || 0) } : {}) }).eq('id', 1);
     setBusy(false);
     toast(error ? 'Could not save: ' + error.message : 'Billing settings saved');
   };
@@ -90,6 +101,36 @@ export default function UsageCost() {
       </div>
       {notSetUp && <ErrorNote message="Run supabase/migrations/013_ai_usage_billing.sql in Supabase to set this up." />}
       {rows.error && !notSetUp && <ErrorNote message={rows.error} />}
+
+      <div className="card mb-4 p-4 print:hidden">
+        <div className="mb-2 flex flex-wrap items-baseline gap-2">
+          <span className="text-sm font-semibold">Monthly AI budget</span>
+          <span className="text-xs text-gray-500">This month so far, including tax and overseas card charges</span>
+        </div>
+        {!budgetSetUp ? <p className="text-xs text-amber-700">Run supabase/migrations/016_monthly_budget.sql in Supabase to turn on the monthly cap.</p> : <>
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+            <div><div className="text-2xl font-bold">{inr(monthInr)}</div><div className="text-[11px] text-gray-500">of {inr(cap)} · {Math.round(usedPct)}% used</div></div>
+            <div className="min-w-[240px] flex-1">
+              <div className="relative h-3 overflow-hidden rounded-full bg-gray-100">
+                <div className={`h-full ${monthInr >= cap ? 'bg-red-500' : monthInr >= searchStop ? 'bg-amber-500' : 'bg-teal-500'}`} style={{ width: `${usedPct}%` }} />
+                {cap > 0 && <div className="absolute top-0 h-full w-0.5 bg-gray-500" style={{ left: `${Math.min(100, 100 * searchStop / cap)}%` }} title="Web searches stop here" />}
+              </div>
+              <div className="mt-1 text-[11px] text-gray-500">
+                {monthInr >= cap ? 'Cap reached: all AI work is paused until next month.' : monthInr >= searchStop ? `Web searches paused (over ${s.search_stop_pct}%). News scanning continues until the cap.` : `Web searches (people, LinkedIn, account lookups) stop at ${inr(searchStop)}; everything stops at ${inr(cap)}.`}
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-xs sm:max-w-xl">
+            <label>Monthly cap ₹<input type="number" step="100" className="field mt-1" value={s.monthly_cap_inr ?? ''} onChange={e => setS({ ...s, monthly_cap_inr: e.target.value as unknown as number })} /></label>
+            <label>Tax + card charges %<input type="number" step="1" className="field mt-1" value={s.extras_pct ?? ''} onChange={e => setS({ ...s, extras_pct: e.target.value as unknown as number })} /></label>
+            <label>Stop web searches at %<input type="number" step="5" className="field mt-1" value={s.search_stop_pct ?? ''} onChange={e => setS({ ...s, search_stop_pct: e.target.value as unknown as number })} /></label>
+          </div>
+          <p className="mt-2 text-[11px] text-gray-500">
+            1 US$ costs you about ₹{realRate.toFixed(2)} after tax and card charges, so {inr(cap)} buys about <b>US$ {consoleUsd}</b> of AI a month.
+            As a hard stop, set the same US$ {consoleUsd} as the monthly spend limit in console.anthropic.com and turn auto-reload off. Save settings below to apply changes.
+          </p>
+        </>}
+      </div>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_1fr] print:hidden">
         <div className="card p-4">

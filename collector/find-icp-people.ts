@@ -2,7 +2,7 @@
 // retail and digital commerce) through a web search limited to linkedin.com, and saves them as contacts
 // on the opportunity with their LinkedIn link, marked "found by web search: check". LinkedIn is never read.
 import Anthropic from '@anthropic-ai/sdk';
-import { recordUsage } from './usage.ts';
+import { budgetAllows, recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { icpMatch, whoTheyAre } from '../src/lib/icp.ts';
 
@@ -116,5 +116,8 @@ async function work(o: (typeof todo)[number]) {
     console.log(`✗ ${o.company}: ${(e as Error).message.slice(0, 200)}`);
   }
 }
-for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(work));
+for (let i = 0; i < todo.length; i += 3) {
+  if (!(await budgetAllows('search'))) break;
+  await Promise.all(todo.slice(i, i + 3).map(work));
+}
 console.log(`People added: ${added} at ${accountsWithPeople} of ${todo.length} accounts · errors: ${failed}`);

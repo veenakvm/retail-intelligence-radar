@@ -3,7 +3,7 @@
 // fit score with reason and next step (used as the account's score when it did not come from a news signal,
 // e.g. existing clients uploaded from a spreadsheet). Every value comes from a page found by the search.
 import Anthropic from '@anthropic-ai/sdk';
-import { recordUsage } from './usage.ts';
+import { budgetAllows, recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { RETAIL_DIVISIONS } from '../src/lib/divisions.ts';
 import { SERVICE_LINE_NAMES } from '../src/lib/serviceLines.ts';
@@ -130,5 +130,8 @@ async function work(o: Opp) {
   }
 }
 let outOfCredit = false;
-for (let i = 0; i < todo.length && !outOfCredit; i += 3) await Promise.all(todo.slice(i, i + 3).map(work));
+for (let i = 0; i < todo.length && !outOfCredit; i += 3) {
+  if (!(await budgetAllows('search'))) break;
+  await Promise.all(todo.slice(i, i + 3).map(work));
+}
 console.log(`Accounts updated: ${done} of ${todo.length} · failed: ${failed}`);

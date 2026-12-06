@@ -2,7 +2,7 @@
 // recommended actions and LinkedIn post ideas from the week's signals. Stored in weekly_reports;
 // emailed when RESEND_API_KEY and REPORT_RECIPIENTS are set.
 import Anthropic from '@anthropic-ai/sdk';
-import { recordUsage } from './usage.ts';
+import { budgetAllows, recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -44,7 +44,7 @@ const stats = {
 };
 
 let report: Record<string, unknown> = {};
-if (process.env.ANTHROPIC_API_KEY) {
+if (process.env.ANTHROPIC_API_KEY && await budgetAllows('core')) {
   const client = new Anthropic();
   const str = { type: 'string' } as const;
   const list = { type: 'array', items: { type: 'string' } } as const;

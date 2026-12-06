@@ -7,6 +7,8 @@ import { MODEL } from './classify.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
+import { budgetAllows } from './usage.ts';
+if (!(await budgetAllows('core'))) process.exit(0);
 const DAYS = Number(process.env.DAYS || 30);
 const BATCH = 25;
 
