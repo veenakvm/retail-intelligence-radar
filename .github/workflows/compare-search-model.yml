@@ -1,0 +1,23 @@
+name: Test a cheaper model for LinkedIn search
+
+on:
+  workflow_dispatch:
+    inputs:
+      model: { description: 'Model to test', default: 'claude-haiku-5-5' }
+      count: { description: 'People with a known link to re-check', default: '15' }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsx collector/compare-search-model.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TEST_MODEL: ${{ inputs.model }}
+          TEST_COUNT: ${{ inputs.count }}

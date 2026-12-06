@@ -4,10 +4,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
+import { whoTheyAre } from '../src/lib/icp.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
-const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
+const MODEL = process.env.SEARCH_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
 const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -23,9 +26,9 @@ async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
   for (let turn = 0; turn < 3; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 2000,
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      ...FALLBACK,
       output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['linkedin.com'] }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2, allowed_domains: ['linkedin.com'] }],
       messages,
     });
     await recordUsage(res, 'LinkedIn profile search', t.name + ' · ' + t.company);
@@ -43,15 +46,24 @@ async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
 }
 
 // Pipeline accounts (open opportunities).
-const { data: opps, error: oe } = await db.from('opportunities').select('id, company, stage').neq('stage', 'Closed');
+// Cost control: only accounts that are not Low priority (score 30+), unless ALL_ACCOUNTS is set.
+const { data: allOpps, error: oe } = await db.from('opportunities').select('id, company, stage, priority').neq('stage', 'Closed');
 if (oe) throw new Error(oe.message);
+const opps = process.env.ALL_ACCOUNTS ? allOpps : allOpps.filter(o => o.priority !== 'Low');
 const companies = new Map(opps.map(o => [o.company.toLowerCase(), o.company]));
+const PER_ACCOUNT = Number(process.env.LINKEDIN_PER_ACCOUNT || 3);
+const perCompany = new Map<string, number>();
 const targets: Target[] = [];
 
 // 1. Saved contacts without a LinkedIn link (skip ones already looked up).
 const { data: contacts } = await db.from('contacts').select('id, full_name, role, company, linkedin_url, notes, do_not_contact').eq('linkedin_url', '').limit(5000);
-for (const c of contacts ?? []) {
+// Only the people worth reaching (decision makers, buyers, champions, leadership), best first, at most PER_ACCOUNT per account.
+const ranked = (contacts ?? []).map(c => ({ c, rank: whoTheyAre(c.role).rank })).filter(x => x.rank <= 8).sort((a, b) => a.rank - b.rank).map(x => x.c);
+for (const c of ranked) {
   if (c.do_not_contact || !companies.has(c.company.toLowerCase()) || /LinkedIn search: none found/.test(c.notes)) continue;
+  const used = perCompany.get(c.company.toLowerCase()) ?? 0;
+  if (used >= PER_ACCOUNT) continue;
+  perCompany.set(c.company.toLowerCase(), used + 1);
   targets.push({ kind: 'contact', name: c.full_name, title: c.role, company: c.company,
     save: async url => { await db.from('contacts').update({ linkedin_url: url, notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn link found by web search: check it is the right person.` }).eq('id', c.id); },
     skip: async () => { await db.from('contacts').update({ notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn search: none found.` }).eq('id', c.id); } });

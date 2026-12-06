@@ -8,7 +8,9 @@ import { icpMatch, whoTheyAre } from '../src/lib/icp.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
-const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
+const MODEL = process.env.SEARCH_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
 const LIMIT = Number(process.env.ACCOUNT_LIMIT || 80);
 const MARK = 'ICP people web search v2';
 const OLD_MARK = 'ICP people web search';
@@ -42,14 +44,14 @@ async function search(company: string, hint: string): Promise<Person[]> {
     `If the company has no technology or engineering leader you can find (common at small retailers), also give its founder, CEO, managing director or head of IT, so the sales team has someone to ask for an introduction.\n` +
     `Rules: only people who work at ${company} now, as far as the sources show (not a different company with a similar name); copy names and titles as written; ` +
     `leave out sales, marketing, finance, HR, legal and store-operations roles; never guess or invent a name. ` +
-    `For each person give "linkedin" (their LinkedIn profile link if you saw one, else "") and "source" (the page where you found them). At most 8 people.\n` +
+    `For each person give "linkedin" (their LinkedIn profile link if you saw one, else "") and "source" (the page where you found them). At most 5 people, most important first.\n` +
     `End your reply with one line of JSON and nothing after it: {"people": [{"name": "...", "title": "...", "linkedin": "", "source": "https://...", "confidence": "high" | "medium"}]}` }];
   for (let turn = 0; turn < 4; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 5000,
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      ...FALLBACK,
       output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }],
       messages,
     });
     await recordUsage(res, 'Key people search (web search)', company);
@@ -71,7 +73,7 @@ async function search(company: string, hint: string): Promise<Person[]> {
   }
   return [];
 }
-const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage').neq('stage', 'Closed').order('updated_at', { ascending: false });
+const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage, priority').neq('stage', 'Closed').order('updated_at', { ascending: false });
 if (error) throw new Error(error.message);
 // Report only: open accounts with no one linked to them (shown as "No one yet" in the pipeline).
 if (process.env.REPORT_EMPTY) {
@@ -83,7 +85,8 @@ if (process.env.REPORT_EMPTY) {
   process.exit(0);
 }
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK)).slice(0, LIMIT);
+// Cost control: Low-priority accounts (score 29 or below) are skipped unless named in ONLY or ALL_ACCOUNTS is set.
+const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK) && (process.env.ALL_ACCOUNTS || o.priority !== 'Low')).slice(0, LIMIT);
 console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length}`);
 
 let added = 0, accountsWithPeople = 0, failed = 0;

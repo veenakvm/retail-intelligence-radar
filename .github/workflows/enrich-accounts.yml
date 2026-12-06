@@ -31,6 +31,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          SEARCH_MODEL: ${{ vars.SEARCH_MODEL }}
           ACCOUNT_LIMIT: ${{ inputs.limit || '20' }}
           ONLY: ${{ inputs.only }}
           LOCATIONS_ONLY: ${{ inputs.locations_only && '1' || '' }}
@@ -42,4 +43,5 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          SEARCH_MODEL: ${{ vars.SEARCH_MODEL }}
           ACCOUNT_LIMIT: '20'

@@ -12,7 +12,9 @@ import { loadParameters, parameterGuide, weightedScore, type Parameter } from '.
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
-const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
+const MODEL = process.env.SEARCH_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
 const LIMIT = Number(process.env.ACCOUNT_LIMIT || 20);
 
 interface Profile {
@@ -53,7 +55,7 @@ async function research(company: string, hint: string): Promise<Profile | null> 
   for (let turn = 0; turn < 4; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 5000,
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      ...FALLBACK,
       output_config: { effort: 'low' },
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
       messages,
