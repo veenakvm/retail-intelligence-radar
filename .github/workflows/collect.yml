@@ -74,5 +74,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           SEARCH_MODEL: ${{ vars.SEARCH_MODEL }}
+          LINKEDIN_MODEL: ${{ vars.LINKEDIN_MODEL }}
           LINKEDIN_LIMIT: '60'
           CONTACTS_ONLY: '1'

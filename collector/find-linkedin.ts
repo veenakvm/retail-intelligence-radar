@@ -9,7 +9,8 @@ import { whoTheyAre } from '../src/lib/icp.ts';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
 // SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
-const MODEL = process.env.SEARCH_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// Haiku: tested 7 Dec 2026 on 20 people: 12 of 15 known links found again, none wrong, at about a quarter of the cost.
+const MODEL = process.env.LINKEDIN_MODEL || 'claude-haiku-5-5';
 const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
 const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
