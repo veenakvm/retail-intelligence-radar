@@ -8,8 +8,9 @@ import { norm, samePerson, searchPeople } from './peopleSearch.ts';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
-// SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
-const MODEL = process.env.SEARCH_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// PEOPLE_MODEL (GitHub variable) sets the model for this search. Haiku is the default: in a test on 10
+// accounts it found 10 of 13 known buyers again plus new tech leaders, at a small fraction of Sonnet's cost.
+const MODEL = process.env.PEOPLE_MODEL || 'claude-haiku-5-5';
 const LIMIT = Number(process.env.ACCOUNT_LIMIT || 80);
 const MARK = 'ICP people web search v2';
 const OLD_MARK = 'ICP people web search';

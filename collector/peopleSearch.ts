@@ -12,9 +12,23 @@ function lev(a: string, b: string) {
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
-export const samePerson = (x: string, y: string) => {
+const words = (s: string) => norm(s.replace(/\(.*?\)/g, ' ').replace(/['"‘’“”]/g, ' ')).split(' ').filter(Boolean);
+export const samePerson = (x: string, y: string): boolean => {
   const a = norm(x).replace(/ /g, ''), b = norm(y).replace(/ /g, '');
-  return a === b || (Math.min(a.length, b.length) >= 6 && lev(a, b) <= Math.max(2, Math.floor(Math.min(a.length, b.length) / 5)));
+  if (a === b || (Math.min(a.length, b.length) >= 6 && lev(a, b) <= Math.max(2, Math.floor(Math.min(a.length, b.length) / 5)))) return true;
+  // A name with another spelling in brackets ("Lee Jin-hee (Jinhee Lee)").
+  const inner = (s: string) => s.match(/\((.*?)\)/)?.[1];
+  for (const [u, v] of [[x, y], [y, x]]) { const i = inner(u); if (i && samePerson(i, v)) return true; }
+  const p = words(x), q = words(y);
+  if (p.length < 2 || q.length < 2) return false;
+  // Name order swapped ("Kim Hwan" / "Hwan Kim").
+  if ([...p].sort().join(' ') === [...q].sort().join(' ')) return true;
+  const [s, l] = p.length <= q.length ? [p, q] : [q, p];
+  if (s[s.length - 1] !== l[l.length - 1]) return false;
+  // Same surname, shortened first name ("Mahen Patil" / "Mahendra Patil").
+  if (s.length === 2 && l.length === 2 && s[0].length >= 4 && (l[0].startsWith(s[0]) || s[0].startsWith(l[0]))) return true;
+  // Same long surname and every word of the shorter name in the longer ("G.R. Ananthapadmanabhan" / "G. R. 'Anand' Ananthapadmanabhan").
+  return s[s.length - 1].length >= 8 && s.every((w) => l.includes(w));
 };
 
 const ROLES = `1. Decision maker: CTO, CIO, Chief Digital Officer, Chief Engineering Officer, Chief Product and Technology Officer; in India also Co-founder & CTO or President – Technology.
