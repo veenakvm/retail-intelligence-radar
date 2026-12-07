@@ -16,13 +16,14 @@ async function loadBudget() {
   if (budgetLoaded) return budget;
   budgetLoaded = true;
   if (!db) return null;
-  const { data: s, error } = await db.from('billing_settings').select('usd_inr, monthly_cap_inr, extras_pct, search_stop_pct').eq('id', 1).maybeSingle();
+  const { data: s, error } = await db.from('billing_settings').select('*').eq('id', 1).maybeSingle();
   if (error || !s || !Number(s.monthly_cap_inr)) return null;           // not set up, or no cap: no limit
   const ist = new Date(Date.now() + 5.5 * 3600e3);
   const month = `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}`;
   const { data: rows } = await db.from('ai_usage_monthly').select('cost_usd').eq('month', month);
   const usd = (rows ?? []).reduce((t, r) => t + Number(r.cost_usd), 0);
-  const inrPerUsd = Number(s.usd_inr) * (1 + Number(s.extras_pct) / 100);
+  // Rate × (1 + forex charges) × (1 + GST on the AI invoice). Before migration 017, extras_pct held both.
+  const inrPerUsd = Number(s.usd_inr) * (1 + Number(s.forex_pct ?? 0) / 100) * (1 + Number(s.extras_pct) / 100);
   const capInr = Number(s.monthly_cap_inr);
   budget = { spentInr: usd * inrPerUsd, capInr, searchStopInr: capInr * Number(s.search_stop_pct) / 100, inrPerUsd };
   console.log(`AI budget this month: ₹${Math.round(budget.spentInr)} of ₹${capInr} (web searches stop at ₹${Math.round(budget.searchStopInr)}; includes tax and card charges)`);
