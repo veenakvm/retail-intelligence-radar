@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Columns3, Mail, Download, ExternalLink, List, Phone, Plus, RefreshCw, Search, Send, Sparkles, Upload, UserPlus, UserRound, Users } from 'lucide-react';
+import { Building2, Columns3, Mail, Download, ExternalLink, List, Phone, Plus, RefreshCw, Send, Sparkles, Upload, UserPlus, UserRound, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery, useTeam } from '../lib/data';
 import { downloadCsv, formatDate, timeAgo } from '../lib/format';
@@ -8,7 +8,6 @@ import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/u
 import { Dialog, SidePanel } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { OutreachDialog } from '../components/outreach';
-import { FindContactsDialog } from '../components/apollo';
 import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/workflows';
 import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 import { PipelineAgencyExportDialog } from '../components/agencyExport';
@@ -394,7 +393,6 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
   const [addingContact, setAddingContact] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
   const [outreach, setOutreach] = useState(false);
-  const [findingContacts, setFindingContacts] = useState(false);
   const contacts = useQuery<Contact[]>(() =>
     supabase.from('contacts').select('*').or(`opportunity_id.eq.${opp.id},company.ilike."${opp.company.replace(/["\\]/g, '')}"`).order('created_at'), [opp.id, opp.company]);
   const history = useQuery<OpportunityActivity[]>(() =>
@@ -539,10 +537,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
               />
             </div>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button className="btn-primary" onClick={() => setFindingContacts(true)}><Search className="h-3.5 w-3.5" /> Find in Apollo</button>
-              <button className="btn" onClick={() => setAddingContact(true)}><UserPlus className="h-3.5 w-3.5" /> Add manually</button>
-            </div>
+            <button className="btn-primary" onClick={() => setAddingContact(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           )}
           {contacts.error && <ErrorNote message={contacts.error.includes('contacts') ? 'Contacts are not set up yet: run supabase/migrations/002_contacts.sql in Supabase.' : contacts.error} />}
           {contacts.loading ? <Spinner /> : (contacts.data ?? []).length === 0 && !addingContact ? (
@@ -563,11 +558,6 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
       {tab === 'brief' && <BriefTab opp={opp} onChange={onChange} />}
       {tab === 'calls' && <CallNotesTab opp={opp} onUpdate={onUpdate} onChange={() => { contacts.reload(); onChange(); }} onCloseRequested={onCloseRequested} />}
       {tab === 'proposal' && <ProposalTab opp={opp} onChange={onChange} />}
-
-      {findingContacts && (
-        <FindContactsDialog company={opp.company} domain={opp.company_domain} opportunityId={opp.id}
-          onClose={() => setFindingContacts(false)} onSaved={() => { contacts.reload(); onChange(); }} />
-      )}
 
       {tab === 'history' && (
         history.loading ? <Spinner /> : (

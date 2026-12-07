@@ -95,7 +95,6 @@ export function ContactCard({ contact, onEdit, onDelete, showCompany, isPrimary,
             {isPrimary && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Point of contact</span>}
             {contact.do_not_contact && <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Do not contact</span>}
             <IcpBadge title={contact.role} />
-            {contact.apollo_id && <span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">Apollo</span>}
           </div>
           <div className="mt-0.5 text-xs text-gray-500">{[contact.role, showCompany ? contact.company : ''].filter(Boolean).join(' · ') || 'Role not set'}</div>
         </div>
@@ -117,12 +116,6 @@ export function ContactCard({ contact, onEdit, onDelete, showCompany, isPrimary,
             </a>
           )}
         </div>
-      )}
-      {contact.phone_status === 'requested' && !contact.phone && (
-        <p className="mt-2 text-[11px] text-gray-500">Mobile number requested from Apollo; it usually arrives within a few minutes. Refresh to see it.</p>
-      )}
-      {contact.phone_status === 'not_found' && !contact.phone && (
-        <p className="mt-2 text-[11px] text-gray-500">Apollo had no mobile number for this person.</p>
       )}
       {onToggleDoNotContact && (
         <button className="mt-2 text-[11px] font-semibold text-gray-500 hover:text-red-700" onClick={onToggleDoNotContact}>

@@ -24,9 +24,8 @@ Public sources ──► Daily collector (GitHub Actions) ──► Claude class
 | 6 | SEC contact string, e.g. `AlgoShack Research research@algoshack.com` | GitHub variable `SEC_USER_AGENT` | SEC EDGAR (SEC requires it) |
 | 7 | GitHub Pages | Settings → Pages → Source: GitHub Actions | Hosting |
 
-| 8 | **Apollo API key** (optional) | GitHub secret `APOLLO_API_KEY` | "Find in Apollo" contact lookups |
 
-Contact lookups: people search is free; revealing a work email costs 1 Apollo credit, a mobile number about 9 more (it arrives a few minutes later through a callback). The ICP job titles and the automatic pipeline threshold are in `src/lib/icp.ts`.
+The ICP job titles and the automatic pipeline threshold are in `src/lib/icp.ts`.
 
 Optional GitHub variables: `CLASSIFY_MODEL` (model that scores articles, default `claude-haiku-5-5`), `CLAUDE_MODEL` (assistant, outreach, workflows and weekly report, default `claude-sonnet-5-5`; for the AI functions set it as a Supabase secret instead), `MAX_CLASSIFY` (articles classified per run, default 300), `AUTO_PIPELINE_MIN_FIT` (fit score that creates an opportunity automatically, default 80; 0 turns it off).
 

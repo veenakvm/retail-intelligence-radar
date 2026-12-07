@@ -120,6 +120,7 @@ export interface Contact {
   agency_sent_at?: string | null;
   stage?: string;
   campaign_status?: string;
+  campaign_step?: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

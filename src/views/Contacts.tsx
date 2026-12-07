@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Sparkles, Table2, Upload, UserPlus, X } from 'lucide-react';
+import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Table2, Upload, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
@@ -8,7 +8,6 @@ import { whoTheyAre } from '../lib/icp';
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
-import { FindContactsDialog } from '../components/apollo';
 import { BulkImportDialog } from '../components/bulkImport';
 import { startCampaign } from '../components/campaignAdd';
 
@@ -29,7 +28,6 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [company, setCompany] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
-  const [apollo, setApollo] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [layout, setLayout] = useState<'board' | 'table' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'table' | 'list') || 'board'; } catch { return 'board'; } });
@@ -89,8 +87,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
       <PageHeader eyebrow="02 · Build the pipeline" title={<>Contacts <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
         sub={data ? `${new Set(data.map(c => c.company.toLowerCase())).size} companies · ${data.filter(c => c.email).length} with email · ${data.filter(c => c.phone).length} with phone · ${data.filter(c => c.linkedin_url).length} with LinkedIn · ${data.filter(c => c.agency_sent_at).length} sent to the agency` : 'People at target accounts.'}
         actions={<>
-          <button className="btn-primary" onClick={() => setApollo(true)}><Sparkles className="h-3.5 w-3.5" /> Find in Apollo</button>
-          <button className="btn" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
+          <button className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           <button className="btn" onClick={() => setBulk(true)}><Upload className="h-3.5 w-3.5" /> Bulk upload</button>
           <button className="btn" onClick={() => setAgency(true)}><FileInput className="h-3.5 w-3.5" /> Import agency data</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
@@ -246,10 +243,6 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       )}
 
-      {apollo && (
-        <FindContactsDialog company={company} opportunityId={company ? linkToOpportunity(company) : null}
-          onClose={() => setApollo(false)} onSaved={reload} />
-      )}
       {(adding || editing) && (
         <Dialog title={editing ? `Edit ${editing.full_name}` : 'Add contact'} wide onClose={() => { setAdding(false); setEditing(null); }}>
           <ContactForm

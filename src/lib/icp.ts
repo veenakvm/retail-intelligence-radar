@@ -1,9 +1,9 @@
 // Ideal customer profile: who to look for at a target account, and when a signal becomes a lead.
-// Shared by the web app, the collector and the Apollo function. Edit to match how the team sells.
+// Shared by the web app and the collector. Edit to match how the team sells.
 
 // Source: AlgoShack Target ICP, USA and India (25 October 2026), RetailTech and Digital Commerce.
 
-/** Target titles, most important first (also used for Apollo searches). */
+/** Target titles, most important first. */
 export const ICP_TITLES = [
   'Chief Technology Officer',
   'Chief Information Officer',
@@ -67,9 +67,6 @@ export function icpMatch(title: string | null | undefined): IcpMatch {
   }
   return { fit: 'not', role: 'Not a target role', slot: null };
 }
-
-/** Apollo seniority filters used alongside the titles. */
-export const ICP_SENIORITIES = ['c_suite', 'vp', 'head', 'director'];
 
 /** Signals at or above this fit score become pipeline opportunities automatically. */
 export const AUTO_PIPELINE_MIN_FIT = 80;
