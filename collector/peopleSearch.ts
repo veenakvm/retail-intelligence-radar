@@ -1,0 +1,64 @@
+// Web search for the key people at an account (shared by find-icp-people and the model test).
+import Anthropic from '@anthropic-ai/sdk';
+import { recordUsage } from './usage.ts';
+import { icpMatch, whoTheyAre } from '../src/lib/icp.ts';
+
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Same person written slightly differently (e.g. "Lisamadhukar" / "Lisa Mukhedkar"). */
+function lev(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+export const samePerson = (x: string, y: string) => {
+  const a = norm(x).replace(/ /g, ''), b = norm(y).replace(/ /g, '');
+  return a === b || (Math.min(a.length, b.length) >= 6 && lev(a, b) <= Math.max(2, Math.floor(Math.min(a.length, b.length) / 5)));
+};
+
+const ROLES = `1. Decision maker: CTO, CIO, Chief Digital Officer, Chief Engineering Officer, Chief Product and Technology Officer; in India also Co-founder & CTO or President – Technology.
+2. Engineering buyer: SVP / VP / Head / Director of Engineering, Software Engineering or Platform Engineering.
+3. QA buyer: VP / Head / Director of Quality Engineering, QA, Testing or Test Automation; Head of Testing CoE.
+4. Champion: QA Manager, Test Automation Manager, Quality Engineering Manager, QA or Test Architect, SDET Lead, Engineering Productivity leader.`;
+
+export interface Person { name: string; title: string; url: string; source: string; confidence: string }
+
+export async function searchPeople(client: Anthropic, MODEL: string, company: string, hint: string, activity = 'Key people search (web search)'): Promise<Person[]> {
+  const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content:
+    `List the people at ${company} (${hint}) who would decide on, buy or champion software test automation and quality engineering.\n` +
+    `Search the web: the company's own website (leadership, management, about us, team pages), annual reports, press releases, news interviews, conference speaker pages, and LinkedIn.\n` +
+    `Roles to look for, most important first:\n${ROLES}\n` +
+    `If the company has no technology or engineering leader you can find (common at small retailers), also give its founder, CEO, managing director or head of IT, so the sales team has someone to ask for an introduction.\n` +
+    `Rules: only people who work at ${company} now, as far as the sources show (not a different company with a similar name); copy names and titles as written; ` +
+    `leave out sales, marketing, finance, HR, legal and store-operations roles; never guess or invent a name. ` +
+    `For each person give "linkedin" (their LinkedIn profile link if you saw one, else "") and "source" (the page where you found them). At most 5 people, most important first.\n` +
+    `End your reply with one line of JSON and nothing after it: {"people": [{"name": "...", "title": "...", "linkedin": "", "source": "https://...", "confidence": "high" | "medium"}]}` }];
+  for (let turn = 0; turn < 4; turn++) {
+    const res = await client.beta.messages.create({
+      model: MODEL, max_tokens: 5000,
+      ...FALLBACK,
+      output_config: { effort: 'low' },
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }],
+      messages,
+    });
+    await recordUsage(res, activity, company);
+    if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
+    const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
+    if (process.env.DEBUG) console.log(`  [debug ${company}] ${text.slice(-500).replace(/\n/g, ' ')}`);
+    const at = text.search(/\{\s*"people"/);
+    if (at < 0) return [];
+    try {
+      const j = JSON.parse(text.slice(at).replace(/```\s*$/, '').trim()) as { people?: { name: string; title: string; linkedin?: string; source?: string; confidence: string }[] };
+      return (j.people ?? [])
+        .filter(p => p.name?.trim().split(/\s+/).length >= 2 && ['high', 'medium'].includes(p.confidence) && /^https?:\/\//.test(p.source ?? ''))
+        .filter(p => icpMatch(p.title).fit !== 'not' || whoTheyAre(p.title).label.startsWith('Leadership') || /\b(head|director|vp|chief)\b.*\b(it|information technology)\b/i.test(p.title))
+        .map(p => {
+          const li = /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(p.linkedin ?? '') ? p.linkedin!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin') : '';
+          return { name: p.name.trim(), title: (p.title ?? '').trim(), url: li, source: p.source!, confidence: p.confidence };
+        });
+    } catch { return []; }
+  }
+  return [];
+}

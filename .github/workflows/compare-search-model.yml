@@ -1,10 +1,11 @@
-name: Test a cheaper model for LinkedIn search
+name: Test a cheaper model for the web searches
 
 on:
   workflow_dispatch:
     inputs:
       model: { description: 'Model to test', default: 'claude-haiku-5-5' }
-      count: { description: 'People with a known link to re-check', default: '15' }
+      count: { description: 'How many people (LinkedIn) or accounts (key people) to re-check', default: '15' }
+      test: { description: 'linkedin or people', default: 'linkedin' }
 
 jobs:
   test:
@@ -14,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx tsx collector/compare-search-model.ts
+      - run: npx tsx collector/${{ inputs.test == 'people' && 'compare-people-model.ts' || 'compare-search-model.ts' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
