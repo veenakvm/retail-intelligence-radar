@@ -92,12 +92,13 @@ for (const s of signals ?? []) {
 }
 
 }
+console.log(`Contacts without a LinkedIn link: ${(contacts ?? []).length}; worth looking up (buyers, champions, leadership): ${ranked.length}; at the ${opps.length} ${process.env.ALL_ACCOUNTS ? '' : 'non-Low-priority '}pipeline accounts, up to ${PER_ACCOUNT} each, not already tried:`);
 console.log(`People without a LinkedIn link at ${opps.length} pipeline accounts: ${targets.length} (looking up ${Math.min(LIMIT, targets.length)})`);
 let found = 0, none = 0, failed = 0;
 let stop = false;
 async function work(t: Target) {
   if (stop) return;
-  if (!(await budgetAllows('search'))) { stop = true; return; }
+  if (!(await budgetAllows('search'))) { stop = true; console.log('Stopped: this month\'s AI budget for web searches is used up (see Usage & cost).'); return; }
   try {
     const r = await lookUp(t);
     if (r.url) { await t.save(r.url); found++; console.log(`✓ ${t.name} (${t.company}): ${r.url} [${r.confidence}]`); }

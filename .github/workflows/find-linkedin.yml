@@ -10,6 +10,13 @@ on:
         description: 'Only saved contacts (skip people named in the news)'
         type: boolean
         default: true
+      per_account:
+        description: 'Most people per company (best-ranked first)'
+        default: '3'
+      all_accounts:
+        description: 'Include Low-priority accounts too'
+        type: boolean
+        default: false
 
 jobs:
   find:
@@ -32,3 +39,5 @@ jobs:
           LINKEDIN_MODEL: ${{ vars.LINKEDIN_MODEL }}
           LINKEDIN_LIMIT: ${{ inputs.limit }}
           CONTACTS_ONLY: ${{ inputs.contacts_only && '1' || '' }}
+          LINKEDIN_PER_ACCOUNT: ${{ inputs.per_account }}
+          ALL_ACCOUNTS: ${{ inputs.all_accounts && '1' || '' }}
