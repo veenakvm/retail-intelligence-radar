@@ -32,6 +32,16 @@ const STAGE_ACCENT: Record<string, string> = {
 type ContactLite = { full_name: string; role: string; linkedin_url: string; do_not_contact?: boolean; agency_sent_at?: string | null };
 type OppWithCount = Opportunity & { contacts?: ContactLite[] };
 
+/** Where the account came from: the label set at upload (e.g. "Personal contacts"), else how it was added. */
+const sourceOf = (o: Opportunity) => o.source || (o.auto_created ? 'Auto from news' : o.signal_id ? 'News signal' : 'Added by hand');
+const FLAG_MIGRATION = 'Run supabase/migrations/018_account_source_flags.sql in Supabase first.';
+function FlagBadges({ o }: { o: Opportunity }) {
+  return (<>
+    {o.must_close && <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Must close</span>}
+    {o.must_add && <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Must add</span>}
+  </>);
+}
+
 export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
   const team = useTeam();
@@ -39,8 +49,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [q, setQ] = useState('');
   const [me, setMe] = useState<string | null>(null);
   // Filters, remembered for each person in this browser.
-  type Filters = { priority: string; owner: string; stage: string; division: string };
-  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '' };
+  type Filters = { priority: string; owner: string; stage: string; division: string; source: string };
+  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '', source: '' };
   const [filters, setFilters] = useState<Filters>(noFilters);
   useEffect(() => {
     if (!me) return;
@@ -51,7 +61,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     setFilters(next);
     try { if (me) localStorage.setItem(`pipelineFilters:${me}`, JSON.stringify(next)); } catch { /* private mode */ }
   };
-  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || q);
+  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || filters.source || q);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -88,6 +98,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
     (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
     (!filters.division || (filters.division === 'clients' ? o.account_type === 'Existing client' : (o.retail_division ?? '') === filters.division)) &&
+    (!filters.source || (filters.source === ':must_close' ? !!o.must_close : filters.source === ':must_add' ? !!o.must_add : filters.source === ':either' ? !!(o.must_close || o.must_add) : sourceOf(o) === filters.source)) &&
     (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {
@@ -99,13 +110,19 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     // Moving to Closed asks for won/lost and the reason first.
     if (patch.stage === 'Closed' && Object.keys(patch).length === 1) { setClosingId(id); return; }
     const { error: e } = await supabase.from('opportunities').update(patch).eq('id', id);
-    if (e) toast('Could not save: ' + e.message);
+    if (e) toast(/must_close|must_add|source/.test(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
     else { if (msg) toast(msg); reload(); }
+  };
+  const sources = useMemo(() => [...new Set((data ?? []).map(sourceOf))].sort(), [data]);
+  const bulk = async (patch: Partial<Opportunity>, msg: string) => {
+    const { error: e } = await supabase.from('opportunities').update(patch).in('id', [...picked]);
+    if (e) toast(/must_close|must_add|source/.test(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
+    else { toast(msg); reload(); }
   };
 
   const exportCsv = () => downloadCsv(`opportunity-pipeline-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'Source', 'Updated'],
-    rows.map(o => [o.company, o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
+    ['Company', 'Source', 'Must close', 'Must add to pipeline', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
+    rows.map(o => [o.company, sourceOf(o), o.must_close ? 'Yes' : '', o.must_add ? 'Yes' : '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
 
   const open = rows.find(o => o.id === openId) ?? (data ?? []).find(o => o.id === openId);
   const closing = (data ?? []).find(o => o.id === closingId);
@@ -146,6 +163,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="clients">Existing clients only</option>
           {RETAIL_DIVISIONS.map(d => <option key={d} value={d}>{d}</option>)}
         </select>
+        <select className="field w-auto py-1.5 text-xs" value={filters.source} onChange={e => setFilter('source', e.target.value)} aria-label="Source and flags">
+          <option value="">All sources</option>
+          <option value=":must_close">Must close</option>
+          <option value=":must_add">Must add to pipeline</option>
+          <option value=":either">Must close or must add</option>
+          <optgroup label="Source">{sources.map(s => <option key={s} value={s}>{s}</option>)}</optgroup>
+        </select>
         {filtered && (
           <span className="flex items-center gap-2 text-xs text-gray-600">
             Showing <b>{rows.length}</b> of {(data ?? []).length}
@@ -167,6 +191,22 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <b>{picked.size} account{picked.size === 1 ? '' : 's'} selected</b>
           <button className="btn-primary" onClick={() => setAgency(true)}><Send className="h-3.5 w-3.5" /> Export selected for agency</button>
           <button className="btn" onClick={() => setCampaign(true)}><Mail className="h-3.5 w-3.5" /> Add to email campaign</button>
+          <select className="field w-auto py-1.5 text-xs" value="" aria-label="Flag or relabel the selected accounts"
+            onChange={e => {
+              const v = e.target.value, n = picked.size;
+              if (v === 'close1') bulk({ must_close: true }, `${n} marked Must close`);
+              else if (v === 'close0') bulk({ must_close: false }, `Must close removed from ${n}`);
+              else if (v === 'add1') bulk({ must_add: true }, `${n} marked Must add to pipeline`);
+              else if (v === 'add0') bulk({ must_add: false }, `Must add removed from ${n}`);
+              else if (v === 'source') { const s = window.prompt('Source for the selected accounts (e.g. Personal contacts):', 'Personal contacts'); if (s != null) bulk({ source: s.trim() }, `Source set for ${n}`); }
+            }}>
+            <option value="">Mark selected…</option>
+            <option value="close1">Must close</option>
+            <option value="add1">Must add to pipeline</option>
+            <option value="close0">Remove Must close</option>
+            <option value="add0">Remove Must add</option>
+            <option value="source">Set source (e.g. Personal contacts)…</option>
+          </select>
           <button className="btn ml-auto" onClick={() => savePicked(new Set())}>Clear selection</button>
         </div>
       )}
@@ -216,6 +256,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${PRIORITY_STYLE[o.priority]}`}>{o.priority}</span>
                           </span>
                         </div>
+                        <div className="mt-1 flex flex-wrap gap-1"><FlagBadges o={o} />{o.source && <span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">{o.source}</span>}</div>
                         {o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
                         {o.next_action && <p className="mt-2 line-clamp-2 text-[11px] text-gray-500"><span className="font-semibold text-gray-600">Next:</span> {o.next_action}</p>}
                         {o.poc && <PocLine poc={o.poc} />}
@@ -235,13 +276,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[1900px]">
+          <table className="w-full min-w-[2150px]">
             <thead>
               <tr>
                 <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
                   checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
                   onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
-                <th className="th">Account</th><th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
+                <th className="th">Account</th><th className="th">Source</th><th className="th text-center">Must close</th><th className="th text-center">Must add to pipeline</th><th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
                 <th className="th">Annual revenue</th><th className="th">Employees</th><th className="th">Headquarters · locations</th><th className="th">GCC</th><th className="th">Hiring for QA</th>
                 <th className="th">Priority</th><th className="th">Stage</th><th className="th">Owner</th><th className="th">Next action</th>
               </tr>
@@ -256,6 +297,9 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                     {o.company_website && <a href={o.company_website.startsWith('http') ? o.company_website : `https://${o.company_website}`} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand-600 hover:underline">{o.company_website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>}
                     <div className="text-[11px] text-gray-500">Updated {formatDate(o.updated_at)}</div>
                   </td>
+                  <td className="td text-xs"><span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">{sourceOf(o)}</span></td>
+                  <td className="td text-center"><input type="checkbox" className="h-4 w-4 accent-rose-600" checked={!!o.must_close} onChange={e => update(o.id, { must_close: e.target.checked }, e.target.checked ? `${o.company}: Must close` : 'Must close removed')} aria-label={`${o.company} must close`} /></td>
+                  <td className="td text-center"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={!!o.must_add} onChange={e => update(o.id, { must_add: e.target.checked }, e.target.checked ? `${o.company}: Must add to pipeline` : 'Must add removed')} aria-label={`${o.company} must add to pipeline`} /></td>
                   <td className="td text-xs">{o.retail_division || <Dash o={o} />}</td>
                   <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
                   <td className="td min-w-[170px]">
@@ -441,6 +485,14 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
         <div><label className="label">Stage</label><StageSelect value={opp.stage} onChange={v => onUpdate({ stage: v }, 'Stage updated')} /></div>
         <div><label className="label">Priority</label><PrioritySelect value={opp.priority} onChange={v => onUpdate({ priority: v }, 'Priority updated')} /></div>
         <div><label className="label">Owner</label><OwnerSelect team={team} value={opp.owner_id} onChange={v => onUpdate({ owner_id: v }, 'Owner updated')} /></div>
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line p-2.5 text-xs">
+        <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="h-4 w-4 accent-rose-600" checked={!!opp.must_close} onChange={e => onUpdate({ must_close: e.target.checked }, e.target.checked ? 'Marked Must close' : 'Must close removed')} /> Must close</label>
+        <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={!!opp.must_add} onChange={e => onUpdate({ must_add: e.target.checked }, e.target.checked ? 'Marked Must add to pipeline' : 'Must add removed')} /> Must add to pipeline</label>
+        <span className="ml-auto flex items-center gap-1.5 text-gray-500">Source
+          <input className="field w-44 py-1 text-xs" defaultValue={opp.source ?? ''} placeholder={sourceOf({ ...opp, source: '' })} key={opp.id + (opp.source ?? '')}
+            onBlur={e => { const v = e.target.value.trim(); if (v !== (opp.source ?? '')) onUpdate({ source: v }, 'Source updated'); }} />
+        </span>
       </div>
 
       {opp.closed_outcome && (

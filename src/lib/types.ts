@@ -46,6 +46,9 @@ export interface Opportunity {
   notes: string;
   primary_contact_id: string | null;
   auto_created?: boolean;
+  source?: string;
+  must_close?: boolean;
+  must_add?: boolean;
   company_domain?: string;
   account_type?: string;
   company_website?: string;
