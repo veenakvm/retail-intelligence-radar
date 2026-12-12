@@ -11,9 +11,9 @@ export function countBy<T>(items: T[], focusOf: (t: T) => string | undefined, sr
   return c;
 }
 
-export function FocusSourceCards({ counts, activeFocus, activeSource, onFocus, onSource, sourceMeaning, compact }: {
+export function FocusSourceCards({ counts, activeFocus, activeSource, onFocus, onSource, sourceMeaning, compact, focusOnly }: {
   counts: Counts; activeFocus?: string; activeSource?: string;
-  onFocus?: (v: string) => void; onSource?: (v: string) => void; sourceMeaning?: Record<string, string>; compact?: boolean;
+  onFocus?: (v: string) => void; onSource?: (v: string) => void; sourceMeaning?: Record<string, string>; compact?: boolean; focusOnly?: boolean;
 }) {
   const card = (key: string, n: number, label: React.ReactNode, cls: string, on: boolean, click?: () => void, title?: string) => {
     const body = <><div className={`${compact ? 'text-xl' : 'text-2xl'} font-bold leading-none`}>{n.toLocaleString('en-IN')}</div><div className="mt-1 text-[11px] font-semibold">{label}</div></>;
@@ -23,10 +23,10 @@ export function FocusSourceCards({ counts, activeFocus, activeSource, onFocus, o
       : <div key={key} title={title} className={c}>{body}</div>;
   };
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+    <div className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${focusOnly ? '' : 'lg:grid-cols-7'}`}>
       {FOCUS.map(f => card(f.value, counts.focus[f.value] ?? 0, <>{f.icon} {f.value}</>, f.badge, activeFocus === f.value,
         onFocus && (() => onFocus(activeFocus === f.value ? '' : f.value)), f.meaning))}
-      {SOURCES.map(x => card(x.value, counts.source[x.value] ?? 0, x.value, `border border-line ${x.badge}`, activeSource === x.value,
+      {!focusOnly && SOURCES.map(x => card(x.value, counts.source[x.value] ?? 0, x.value, `border border-line ${x.badge}`, activeSource === x.value,
         onSource && (() => onSource(activeSource === x.value ? '' : x.value)), sourceMeaning?.[x.value] ?? x.meaning))}
     </div>
   );

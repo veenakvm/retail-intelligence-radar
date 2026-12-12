@@ -6,7 +6,7 @@ import { formatDate, timeAgo } from '../lib/format';
 import type { TeamMember } from '../lib/types';
 import { ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { ReportRepository, totalOf, type WeekMetrics } from '../components/reportRepository';
-import { FocusSourceCards, useFocusSnapshot } from '../components/focusCards';
+import { FocusSourceCards, emptyCounts, useFocusSnapshot } from '../components/focusCards';
 import { CONTACT_SOURCE_MEANING } from '../lib/focus';
 
 
@@ -26,15 +26,22 @@ const blank: Entry = { meetings_booked: null, conversions: null, positive_respon
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const mondayOf = (d: Date) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 /** Pipeline accounts and contacts by focus and source, as they stand today. */
-function PipelineNow() {
+function PipelineNow({ marked, markedLabel, markedNote }: { marked: WeekMetrics | null; markedLabel: string; markedNote?: string }) {
   const snap = useFocusSnapshot();
-  if (snap.error) return <ErrorNote message={snap.error} />;
-  if (!snap.data) return null;
+  const m = emptyCounts();
+  if (marked) Object.assign(m.focus, { 'Must win': marked.marked_must_win ?? 0, 'Hot lead': marked.marked_hot_lead ?? 0, 'Must close': marked.marked_must_close ?? 0, 'Must add to pipeline': marked.marked_must_add ?? 0 });
   return (
     <div className="card space-y-3 p-4 print:break-inside-avoid print:shadow-none">
-      <h2 className="text-sm font-bold">Pipeline and contacts now <span className="font-normal text-gray-500">· as of {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span></h2>
+      <h2 className="text-sm font-bold">Must win, Hot leads and sources</h2>
+      <div><p className="mb-1.5 text-xs font-semibold text-gray-600">{markedLabel}</p>
+        {markedNote ? <p className="text-xs text-amber-700">{markedNote}</p> : <FocusSourceCards counts={m} compact focusOnly />}</div>
+      {snap.error && <ErrorNote message={snap.error} />}
+      {snap.loading && <Spinner />}
+      {snap.data && <>
+      <p className="border-t border-line pt-3 text-xs font-bold text-gray-700">Now <span className="font-normal text-gray-500">· as of {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}, whole team</span></p>
       <div><p className="mb-1.5 text-xs font-semibold text-gray-600">Pipeline accounts ({snap.data.accounts.total.toLocaleString('en-IN')})</p><FocusSourceCards counts={snap.data.accounts} compact /></div>
       <div><p className="mb-1.5 text-xs font-semibold text-gray-600">Contacts ({snap.data.contacts.total.toLocaleString('en-IN')}) · focus of their account, and how they were found</p><FocusSourceCards counts={snap.data.contacts} sourceMeaning={CONTACT_SOURCE_MEANING} compact /></div>
+      </>}
     </div>
   );
 }
@@ -267,7 +274,10 @@ export default function WeeklyReport() {
           <Metric label="Marked as replied" value={counts.loading ? '…' : counts.data?.replied ?? '—'} sub="Email campaign replies" />
         </div>
 
-        {isTeam && <PipelineNow />}
+        <PipelineNow
+          marked={overall ? (repoRows.length ? { ...repoRows[0], marked_must_win: totalOf(repoRows, 'marked_must_win') ?? 0, marked_hot_lead: totalOf(repoRows, 'marked_hot_lead') ?? 0, marked_must_close: totalOf(repoRows, 'marked_must_close') ?? 0, marked_must_add: totalOf(repoRows, 'marked_must_add') ?? 0 } : null) : repoRows.find(r => r.week_start === week) ?? null}
+          markedLabel={overall ? 'Accounts marked since the start (whole team)' : 'Accounts marked in this week (whole team)'}
+          markedNote={repo.data && repo.data.length && repo.data[0].marked_must_win === undefined ? 'Run supabase/migrations/021_weekly_focus_marked.sql in Supabase to count these by week.' : undefined} />
 
         {!overall && <div className="grid gap-3 lg:grid-cols-3 print:grid-cols-1">
           <NoteBox label="Key highlights" value={form.highlights} onChange={v => setForm({ ...form, highlights: v })} readOnly={!canEdit} placeholder="Wins, good meetings, strong new leads…" />

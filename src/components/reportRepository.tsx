@@ -10,6 +10,7 @@ export interface WeekMetrics {
   emails_sent: number; emails_replied: number; reports_submitted: number; consolidated_at: string | null; has_notes: boolean;
   campaigns_started?: number; accounts_from_crm?: number; accounts_manual?: number; accounts_public?: number;
   contacts_added?: number; contacts_from_crm?: number; contacts_manual?: number; contacts_public?: number;
+  marked_must_win?: number; marked_hot_lead?: number; marked_must_close?: number; marked_must_add?: number;
 }
 
 export const METRICS: { key: keyof WeekMetrics; label: string }[] = [
@@ -19,6 +20,10 @@ export const METRICS: { key: keyof WeekMetrics; label: string }[] = [
   { key: 'accounts_from_crm', label: '· of which uploaded from CRM' },
   { key: 'accounts_manual', label: '· of which manually added' },
   { key: 'accounts_public', label: '· of which sourced from public domain' },
+  { key: 'marked_must_win', label: '🏆 Accounts marked Must win' },
+  { key: 'marked_hot_lead', label: '🔥 Accounts marked Hot lead' },
+  { key: 'marked_must_close', label: '🎯 Accounts marked Must close' },
+  { key: 'marked_must_add', label: '➕ Accounts marked Must add to pipeline' },
   { key: 'contacts_added', label: 'Contacts added' },
   { key: 'contacts_from_crm', label: '· of which uploaded from CRM' },
   { key: 'contacts_manual', label: '· of which manually added' },
