@@ -132,7 +132,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     (!filters.source || sourceOf(o) === filters.source) &&
     (!filters.focus || (filters.focus === ':any' ? !!focusOf(o.focus) : filters.focus === ':due' ? followUpDue(o) : o.focus === filters.focus)) &&
     (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
-    // Must win first, then Hot lead, Must close, Must add; the rest by last update.
+    // Must win first, then Hot lead, Must close; the rest by last update.
     .sort((a, b) => focusRank(a.focus) - focusRank(b.focus)), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {

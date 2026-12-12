@@ -23,10 +23,10 @@ export function FocusSourceCards({ counts, activeFocus, activeSource, onFocus, o
       : <div key={key} title={title} className={c}>{body}</div>;
   };
   return (
-    <div className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${focusOnly ? '' : 'lg:grid-cols-7'}`}>
+    <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${focusOnly ? '' : 'lg:grid-cols-6'}`}>
       {FOCUS.map(f => card(f.value, counts.focus[f.value] ?? 0, <>{f.icon} {f.value}</>, f.badge, activeFocus === f.value,
         onFocus && (() => onFocus(activeFocus === f.value ? '' : f.value)), f.meaning))}
-      {!focusOnly && SOURCES.map(x => card(x.value, counts.source[x.value] ?? 0, x.value, `border border-line ${x.badge}`, activeSource === x.value,
+      {!focusOnly && SOURCES.map(x => card(x.value, counts.source[x.value] ?? 0, x.value, x.badge, activeSource === x.value,
         onSource && (() => onSource(activeSource === x.value ? '' : x.value)), sourceMeaning?.[x.value] ?? x.meaning))}
     </div>
   );

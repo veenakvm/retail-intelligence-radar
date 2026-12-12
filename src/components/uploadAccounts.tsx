@@ -86,7 +86,7 @@ export function UploadAccountsDialog({ existing, onClose, onDone }: { existing: 
       else if (seen.has(k)) status = 'dup';
       seen.add(k);
       const fv = norm(get(r, 'focus'));
-      const focus = FOCUS.find(f => norm(f.value) === fv || (fv === 'must add' && f.value === 'Must add to pipeline') || (fv === 'hot' && f.value === 'Hot lead'))?.value ?? '';
+      const focus = FOCUS.find(f => norm(f.value) === fv || (fv === 'hot' && f.value === 'Hot lead'))?.value ?? '';
       return { row: i + 2, company, website: get(r, 'website'), division: div, isClient, owner, notes: get(r, 'notes'), status,
         focus, followup: toDate(get(r, 'followup')), close: toDate(get(r, 'close')) };
     });
@@ -120,7 +120,7 @@ export function UploadAccountsDialog({ existing, onClose, onDone }: { existing: 
       <div className="space-y-4 text-sm">
         <div className="rounded-xl border border-line bg-[#f8fafc] p-4">
           <p className="font-semibold">1 · Get the template</p>
-          <p className="mt-1 text-xs text-gray-600">Only <b>Company name</b> is required. Website helps find the right company. Retail division, Existing client (Yes/No), Owner email, <b>Focus</b> (Must win, Hot lead, Must close or Must add to pipeline), <b>Next follow-up</b> and <b>Expected close</b> dates and Notes are optional. Uploaded accounts get the source “Uploaded from CRM”. A CRM export works if its headers are similar.</p>
+          <p className="mt-1 text-xs text-gray-600">Only <b>Company name</b> is required. Website helps find the right company. Retail division, Existing client (Yes/No), Owner email, <b>Focus</b> (Must win, Hot lead or Must close), <b>Next follow-up</b> and <b>Expected close</b> dates and Notes are optional. Uploaded accounts get the source “Uploaded from CRM”. A CRM export works if its headers are similar.</p>
           <button className="btn mt-2" onClick={template}><Download className="h-3.5 w-3.5" /> Download template (CSV, opens in Excel)</button>
         </div>
         <div className="rounded-xl border border-line p-4">

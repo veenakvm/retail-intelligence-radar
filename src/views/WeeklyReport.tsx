@@ -29,7 +29,7 @@ const mondayOf = (d: Date) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m
 function PipelineNow({ marked, markedLabel, markedNote }: { marked: WeekMetrics | null; markedLabel: string; markedNote?: string }) {
   const snap = useFocusSnapshot();
   const m = emptyCounts();
-  if (marked) Object.assign(m.focus, { 'Must win': marked.marked_must_win ?? 0, 'Hot lead': marked.marked_hot_lead ?? 0, 'Must close': marked.marked_must_close ?? 0, 'Must add to pipeline': marked.marked_must_add ?? 0 });
+  if (marked) Object.assign(m.focus, { 'Must win': marked.marked_must_win ?? 0, 'Hot lead': marked.marked_hot_lead ?? 0, 'Must close': marked.marked_must_close ?? 0 });
   return (
     <div className="card space-y-3 p-4 print:break-inside-avoid print:shadow-none">
       <h2 className="text-sm font-bold">Must win, Hot leads and sources</h2>
@@ -275,7 +275,7 @@ export default function WeeklyReport() {
         </div>
 
         <PipelineNow
-          marked={overall ? (repoRows.length ? { ...repoRows[0], marked_must_win: totalOf(repoRows, 'marked_must_win') ?? 0, marked_hot_lead: totalOf(repoRows, 'marked_hot_lead') ?? 0, marked_must_close: totalOf(repoRows, 'marked_must_close') ?? 0, marked_must_add: totalOf(repoRows, 'marked_must_add') ?? 0 } : null) : repoRows.find(r => r.week_start === week) ?? null}
+          marked={overall ? (repoRows.length ? { ...repoRows[0], marked_must_win: totalOf(repoRows, 'marked_must_win') ?? 0, marked_hot_lead: totalOf(repoRows, 'marked_hot_lead') ?? 0, marked_must_close: totalOf(repoRows, 'marked_must_close') ?? 0 } : null) : repoRows.find(r => r.week_start === week) ?? null}
           markedLabel={overall ? 'Accounts marked since the start (whole team)' : 'Accounts marked in this week (whole team)'}
           markedNote={repo.data && repo.data.length && repo.data[0].marked_must_win === undefined ? 'Run supabase/migrations/021_weekly_focus_marked.sql in Supabase to count these by week.' : undefined} />
 

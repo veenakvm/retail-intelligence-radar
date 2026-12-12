@@ -8,27 +8,26 @@ export const FOCUS = [
     meaning: 'Showing interest now: replied, asked for a meeting, demo or proposal. Act within 48 hours.' },
   { value: 'Must close', icon: '🎯', badge: 'bg-rose-500 text-white', ring: 'accent-rose-500',
     meaning: 'Close to a decision. Push to close this month or quarter.' },
-  { value: 'Must add to pipeline', icon: '➕', badge: 'bg-blue-600 text-white', ring: 'accent-blue-600',
-    meaning: 'Not engaged yet, but the team must start working it.' },
 ] as const;
 export type FocusValue = (typeof FOCUS)[number]['value'] | '';
 export const focusOf = (v?: string | null) => FOCUS.find(f => f.value === v);
-/** 0 = Must win … 3 = Must add, 9 = no focus (for sorting). */
+/** 0 = Must win … 2 = Must close, 9 = no focus (for sorting). */
 export const focusRank = (v?: string | null) => { const i = FOCUS.findIndex(f => f.value === v); return i < 0 ? 9 : i; };
 
 export const SOURCES = [
-  { value: 'Manually added', badge: 'bg-gray-100 text-gray-700', meaning: 'Added by a team member with “Add opportunity”.' },
-  { value: 'Uploaded from CRM', badge: 'bg-violet-100 text-violet-800', meaning: 'Uploaded from a file: CRM export or personal contacts.' },
-  { value: 'Sourced from public domain', badge: 'bg-teal-100 text-teal-800', meaning: 'Found by the radar in public news and filings.' },
+  { value: 'Manually added', badge: 'bg-slate-600 text-white', meaning: 'Added by a team member with “Add opportunity”.' },
+  { value: 'Uploaded from CRM', badge: 'bg-violet-600 text-white', meaning: 'Uploaded from a file: CRM export or personal contacts.' },
+  { value: 'Sourced from signal', badge: 'bg-teal-600 text-white', meaning: 'Came from a news signal the radar found (public news and filings).' },
 ] as const;
 export type SourceValue = (typeof SOURCES)[number]['value'];
 export const sourceOf = (o: Pick<Opportunity, 'source' | 'signal_id' | 'auto_created'>): SourceValue => {
+  if (o.source === 'Sourced from public domain') return 'Sourced from signal';
   const s = SOURCES.find(x => x.value === o.source);
   if (s) return s.value;
-  if (o.signal_id || o.auto_created) return 'Sourced from public domain';
+  if (o.signal_id || o.auto_created) return 'Sourced from signal';
   return o.source ? 'Uploaded from CRM' : 'Manually added';
 };
-export const sourceStyle = (v: string) => SOURCES.find(s => s.value === v)?.badge ?? 'bg-gray-100 text-gray-700';
+export const sourceStyle = (v: string) => SOURCES.find(s => s.value === v)?.badge ?? 'bg-slate-600 text-white';
 
 export const DATES = [
   { key: 'next_followup_date', label: 'Next follow-up', hint: 'When the team should next contact them' },
@@ -45,12 +44,12 @@ export const fmtDay = (d?: string | null) => (d ? new Date(d + 'T00:00:00').toLo
 export const contactSourceOf = (c: { source?: string | null }): SourceValue => {
   const s = c.source ?? '';
   if (SOURCES.some(x => x.value === s)) return s as SourceValue;
-  if (/web search|in the news|news|linkedin|public/i.test(s)) return 'Sourced from public domain';
+  if (/web search|in the news|news|linkedin|public|signal/i.test(s)) return 'Sourced from signal';
   if (/upload|crm|import|agency/i.test(s)) return 'Uploaded from CRM';
   return 'Manually added';
 };
 export const CONTACT_SOURCE_MEANING: Record<SourceValue, string> = {
   'Manually added': 'Added by a team member with “Add contact”.',
   'Uploaded from CRM': 'From a bulk upload (CRM export or personal contacts).',
-  'Sourced from public domain': 'Found by the radar: web search, news articles or LinkedIn search.',
+  'Sourced from signal': 'Found by the radar: web search, news articles or LinkedIn search.',
 };
