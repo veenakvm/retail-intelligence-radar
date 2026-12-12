@@ -40,3 +40,17 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 /** Follow-up today or earlier, on an open account. */
 export const followUpDue = (o: Opportunity) => !!o.next_followup_date && o.stage !== 'Closed' && o.next_followup_date <= today();
 export const fmtDay = (d?: string | null) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+/** How a contact was found, in the same three categories. */
+export const contactSourceOf = (c: { source?: string | null }): SourceValue => {
+  const s = c.source ?? '';
+  if (SOURCES.some(x => x.value === s)) return s as SourceValue;
+  if (/web search|in the news|news|linkedin|public/i.test(s)) return 'Sourced from public domain';
+  if (/upload|crm|import|agency/i.test(s)) return 'Uploaded from CRM';
+  return 'Manually added';
+};
+export const CONTACT_SOURCE_MEANING: Record<SourceValue, string> = {
+  'Manually added': 'Added by a team member with “Add contact”.',
+  'Uploaded from CRM': 'From a bulk upload (CRM export or personal contacts).',
+  'Sourced from public domain': 'Found by the radar: web search, news articles or LinkedIn search.',
+};

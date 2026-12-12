@@ -10,6 +10,8 @@ import { Dialog } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
 import { BulkImportDialog } from '../components/bulkImport';
 import { startCampaign } from '../components/campaignAdd';
+import { FocusSourceCards, countBy } from '../components/focusCards';
+import { CONTACT_SOURCE_MEANING, FOCUS, SOURCES, contactSourceOf, focusOf, focusRank, sourceStyle } from '../lib/focus';
 
 /** Contact stages, like the pipeline. Drag cards between them. */
 export const CONTACT_STAGES = [
@@ -20,6 +22,14 @@ export const CONTACT_STAGES = [
   { title: 'Meeting booked', hint: 'Meeting in the calendar', dot: 'bg-teal-500' },
   { title: 'Not interested', hint: 'Said no or asked not to be contacted', dot: 'bg-red-400' },
 ];
+function FocusTag({ v }: { v: string }) {
+  const f = focusOf(v);
+  return f ? <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`} title={`Account focus: ${f.meaning}`}>{f.icon} {f.value}</span> : null;
+}
+function SourceTag({ c }: { c: Contact }) {
+  const v = contactSourceOf(c);
+  return <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${sourceStyle(v)}`} title={c.source || CONTACT_SOURCE_MEANING[v]}>{v}</span>;
+}
 const stageOf = (c: Contact) => c.stage || (c.email || c.phone ? 'Ready to contact' : 'New');
 
 export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
@@ -33,6 +43,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [layout, setLayout] = useState<'board' | 'table' | 'list'>(() => { try { return (localStorage.getItem('contactsLayout') as 'board' | 'table' | 'list') || 'board'; } catch { return 'board'; } });
   const [stage, setStage] = useState('');
   const [emailFilter, setEmailFilter] = useState('');
+  const [focusFilter, setFocusFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
@@ -42,15 +54,25 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
 
   const { data, error, loading, reload } = useQuery<Contact[]>(() =>
     supabase.from('contacts').select('*').order('company').order('full_name'), []);
-  const opps = useQuery<{ id: string; company: string }[]>(() =>
-    supabase.from('opportunities').select('id, company').neq('stage', 'Closed'), []);
+  const opps = useQuery<{ id: string; company: string; focus?: string; stage: string }[]>(async () => {
+    const r = await supabase.from('opportunities').select('id, company, focus, stage');
+    return r.error ? supabase.from('opportunities').select('id, company, stage') : r;
+  }, []);
+  // A contact's focus is its account's (linked account, else the account with the same company name).
+  const accountFocus = useMemo(() => {
+    const byId = new Map((opps.data ?? []).map(o => [o.id, o.focus ?? ''])), byName = new Map((opps.data ?? []).map(o => [o.company.toLowerCase(), o.focus ?? '']));
+    return (c: Contact) => (c.opportunity_id && byId.get(c.opportunity_id)) || byName.get(c.company.toLowerCase()) || '';
+  }, [opps.data]);
 
-  const companies = useMemo(() => [...new Set([...(data ?? []).map(c => c.company), ...(opps.data ?? []).map(o => o.company)])].sort(), [data, opps.data]);
+  const companies = useMemo(() => [...new Set([...(data ?? []).map(c => c.company), ...(opps.data ?? []).filter(o => o.stage !== 'Closed').map(o => o.company)])].sort(), [data, opps.data]);
   const rows = (data ?? []).filter(c =>
     (!company || c.company === company) &&
     (!stage || stageOf(c) === stage) &&
     (!emailFilter || (emailFilter === 'with' ? !!c.email : !c.email)) &&
-    (!q || [c.full_name, c.role, c.company, c.email, c.phone, c.notes].join(' ').toLowerCase().includes(q.toLowerCase())));
+    (!focusFilter || (focusFilter === ':any' ? !!focusOf(accountFocus(c)) : accountFocus(c) === focusFilter)) &&
+    (!sourceFilter || contactSourceOf(c) === sourceFilter) &&
+    (!q || [c.full_name, c.role, c.company, c.email, c.phone, c.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => focusRank(accountFocus(a)) - focusRank(accountFocus(b)));
 
   // Group by company for scanning.
   const groups = rows.reduce<Record<string, Contact[]>>((acc, c) => { (acc[c.company] ??= []).push(c); return acc; }, {});
@@ -65,8 +87,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     opps.data?.find(o => o.company.toLowerCase() === draftCompany.trim().toLowerCase())?.id ?? null;
 
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
-    rows.map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.email, c.phone, c.source, c.notes, c.id]));
+    ['Company', 'Account focus', 'Source', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
+    rows.map(c => [c.company, accountFocus(c), contactSourceOf(c), c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.email, c.phone, c.source, c.notes, c.id]));
 
   const pickedRows = rows.filter(c => picked.has(c.id));
   const allPicked = rows.length > 0 && rows.every(c => picked.has(c.id));
@@ -93,6 +115,13 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
+      {data && (
+        <div className="mb-3">
+          <FocusSourceCards counts={countBy(data, accountFocus, contactSourceOf)} activeFocus={focusFilter} activeSource={sourceFilter}
+            onFocus={setFocusFilter} onSource={setSourceFilter} sourceMeaning={CONTACT_SOURCE_MEANING} />
+          <p className="mt-1 text-[11px] text-gray-500">Focus cards count contacts at accounts with that focus (set in the pipeline). Source cards count how each contact was found.</p>
+        </div>
+      )}
       <div className="card mb-3 flex flex-wrap gap-2 p-3">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -108,6 +137,15 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         </select>
         <select className="field w-auto" value={emailFilter} onChange={e => setEmailFilter(e.target.value)} aria-label="Email address">
           <option value="">Any email</option><option value="with">Has an email address</option><option value="without">No email address yet</option>
+        </select>
+        <select className="field w-auto" value={focusFilter} onChange={e => setFocusFilter(e.target.value)} aria-label="Account focus">
+          <option value="">All focus</option>
+          {FOCUS.map(f => <option key={f.value} value={f.value}>{f.icon} {f.value}</option>)}
+          <option value=":any">Any focus set</option>
+        </select>
+        <select className="field w-auto" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} aria-label="Source">
+          <option value="">All sources</option>
+          {SOURCES.map(x => <option key={x.value} value={x.value}>{x.value}</option>)}
         </select>
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Layout">
           {(['board', 'table', 'list'] as const).map(l => (
@@ -185,6 +223,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
                         </div>
                         <div className="text-gray-600">{c.role || 'Title not known'}</div>
                         <div className="mt-0.5 font-semibold text-brand-600">{c.company}</div>
+                        <div className="mt-1 flex flex-wrap gap-1"><FocusTag v={accountFocus(c)} /><SourceTag c={c} /></div>
                         <div className="mt-1 text-[10px] text-gray-500">{whoTheyAre(c.role).label}</div>
                         <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
                           <span className={c.email ? 'text-teal-700' : 'text-gray-400'}>{c.email ? '✓ email' : 'no email'}</span>
@@ -202,9 +241,9 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : layout === 'table' ? (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-xs">
+          <table className="w-full min-w-[1250px] text-xs">
             <thead><tr>
-              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Stage</th>
+              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Focus</th><th className="th">Source</th><th className="th">Stage</th>
               <th className="th">Email</th><th className="th">Phone</th><th className="th">LinkedIn</th><th className="th">Campaign</th><th className="th w-10"></th>
             </tr></thead>
             <tbody>
@@ -214,6 +253,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
                   <td className="td font-semibold">{c.full_name}{c.do_not_contact && <div className="text-[10px] font-semibold text-red-600">do not contact</div>}</td>
                   <td className="td">{c.role || '—'}<div className="text-[10px] text-gray-500">{whoTheyAre(c.role).label}</div></td>
                   <td className="td font-semibold text-brand-600">{c.company}</td>
+                  <td className="td"><FocusTag v={accountFocus(c)} /></td>
+                  <td className="td"><SourceTag c={c} /></td>
                   <td className="td whitespace-nowrap">{stageOf(c)}</td>
                   <td className="td">{c.email ? <a className="hover:text-brand-600" href={`mailto:${c.email}`}>{c.email}</a> : <span className="text-gray-400">—</span>}</td>
                   <td className="td whitespace-nowrap">{c.phone || <span className="text-gray-400">—</span>}</td>

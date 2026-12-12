@@ -15,6 +15,7 @@ import { whoTheyAre } from '../lib/icp';
 import { RETAIL_DIVISIONS } from '../lib/divisions';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
 import { AddToCampaignDialog } from '../components/campaignAdd';
+import { FocusSourceCards, countBy } from '../components/focusCards';
 import { DATES, FOCUS, SOURCES, focusOf, focusRank, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
 
 const PRIORITY_STYLE: Record<string, string> = {
@@ -172,27 +173,9 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </>} />
 
       {data && (
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          {FOCUS.map(f => {
-            const n = data.filter(o => o.focus === f.value).length, on = filters.focus === f.value;
-            return (
-              <button key={f.value} onClick={() => setFilter('focus', on ? '' : f.value)} aria-pressed={on} title={f.meaning}
-                className={`rounded-xl p-3 text-left transition ${f.badge} ${on ? 'ring-2 ring-offset-2 ring-gray-800' : 'hover:opacity-90'}`}>
-                <div className="text-2xl font-bold leading-none">{n}</div>
-                <div className="mt-1 text-[11px] font-semibold">{f.icon} {f.value}</div>
-              </button>
-            );
-          })}
-          {SOURCES.map(x => {
-            const n = data.filter(o => sourceOf(o) === x.value).length, on = filters.source === x.value;
-            return (
-              <button key={x.value} onClick={() => setFilter('source', on ? '' : x.value)} aria-pressed={on} title={x.meaning}
-                className={`rounded-xl border border-line p-3 text-left transition ${x.badge} ${on ? 'ring-2 ring-offset-2 ring-gray-800' : 'hover:opacity-90'}`}>
-                <div className="text-2xl font-bold leading-none">{n}</div>
-                <div className="mt-1 text-[11px] font-semibold">{x.value}</div>
-              </button>
-            );
-          })}
+        <div className="mb-3">
+          <FocusSourceCards counts={countBy(data, o => o.focus, sourceOf)} activeFocus={filters.focus} activeSource={filters.source}
+            onFocus={v => setFilter('focus', v)} onSource={v => setFilter('source', v)} />
         </div>
       )}
       <FocusLegend />

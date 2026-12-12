@@ -6,6 +6,9 @@ import { formatDate, timeAgo } from '../lib/format';
 import type { TeamMember } from '../lib/types';
 import { ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { ReportRepository, totalOf, type WeekMetrics } from '../components/reportRepository';
+import { FocusSourceCards, useFocusSnapshot } from '../components/focusCards';
+import { CONTACT_SOURCE_MEANING } from '../lib/focus';
+
 
 interface Report {
   week_start: string;
@@ -22,6 +25,20 @@ interface TeamEntry extends Entry { updated_by: string | null; generated_by?: st
 const blank: Entry = { meetings_booked: null, conversions: null, positive_responses: null, highlights: '', lowlights: '', next_week_plan: '' };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const mondayOf = (d: Date) => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+/** Pipeline accounts and contacts by focus and source, as they stand today. */
+function PipelineNow() {
+  const snap = useFocusSnapshot();
+  if (snap.error) return <ErrorNote message={snap.error} />;
+  if (!snap.data) return null;
+  return (
+    <div className="card space-y-3 p-4 print:break-inside-avoid print:shadow-none">
+      <h2 className="text-sm font-bold">Pipeline and contacts now <span className="font-normal text-gray-500">· as of {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span></h2>
+      <div><p className="mb-1.5 text-xs font-semibold text-gray-600">Pipeline accounts ({snap.data.accounts.total.toLocaleString('en-IN')})</p><FocusSourceCards counts={snap.data.accounts} compact /></div>
+      <div><p className="mb-1.5 text-xs font-semibold text-gray-600">Contacts ({snap.data.contacts.total.toLocaleString('en-IN')}) · focus of their account, and how they were found</p><FocusSourceCards counts={snap.data.contacts} sourceMeaning={CONTACT_SOURCE_MEANING} compact /></div>
+    </div>
+  );
+}
+
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const short = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -32,7 +49,7 @@ const sameEntry = (a: Entry, b: Entry) => a.meetings_booked === b.meetings_booke
 function useWeekCounts(start: Date | null, userId: string | null) {
   // start = null: everything from the beginning.
   const from = start ? start.toISOString() : '2000-01-01T00:00:00Z', to = start ? addDays(start, 7).toISOString() : addDays(new Date(), 1).toISOString();
-  return useQuery<{ received: number; signals: number; added: number; extracted: number; extractedLabel: string; sent: number | null; replied: number | null }>(async () => {
+  return useQuery<{ received: number; signals: number; added: number; extracted: number; extractedLabel: string; sent: number | null; replied: number | null; started: number | null }>(async () => {
     let oq = supabase.from('opportunities').select('id', { count: 'exact', head: true }).gte('created_at', from).lt('created_at', to);
     if (userId) oq = oq.eq('created_by', userId);
     const [all, sig, opp] = await Promise.all([
@@ -58,8 +75,11 @@ function useWeekCounts(start: Date | null, userId: string | null) {
       return res.error ? null : res.count ?? 0;
     };
     const [sent, replied] = await Promise.all([ev('sent'), ev('replied')]);
+    // Email campaigns started: people added to the campaign in the period.
+    const cs = await supabase.from('contacts').select('id', { count: 'exact', head: true }).gte('campaign_added_at', from).lt('campaign_added_at', to);
+    const started = cs.error ? null : cs.count ?? 0;
     const error = all.error ?? sig.error ?? opp.error;
-    return { data: error ? null : { received: all.count ?? 0, signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel, sent, replied }, error };
+    return { data: error ? null : { received: all.count ?? 0, signals: sig.count ?? 0, added: opp.count ?? 0, extracted, extractedLabel, sent, replied, started }, error };
   }, [from, userId]);
 }
 
@@ -242,9 +262,12 @@ export default function WeeklyReport() {
           <NumberBox label="Positive responses" value={form.positive_responses} onChange={v => setForm({ ...form, positive_responses: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Replies showing interest'} />
           <NumberBox label="Meetings booked" value={form.meetings_booked} onChange={v => setForm({ ...form, meetings_booked: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
           <NumberBox label="Conversions" value={form.conversions} onChange={v => setForm({ ...form, conversions: v })} readOnly={!canEdit} sub={isTeam ? 'Total of the individual reports' : 'Typed in'} />
+          {isTeam && <Metric label="Email campaigns started" value={counts.loading ? '…' : counts.data?.started ?? '—'} sub="People added to the email campaign" />}
           <Metric label="Emails marked as sent" value={counts.loading ? '…' : counts.data?.sent ?? '—'} sub={counts.data && counts.data.sent == null ? 'Run migration 014 in Supabase' : 'Email campaign, all steps'} />
           <Metric label="Marked as replied" value={counts.loading ? '…' : counts.data?.replied ?? '—'} sub="Email campaign replies" />
         </div>
+
+        {isTeam && <PipelineNow />}
 
         {!overall && <div className="grid gap-3 lg:grid-cols-3 print:grid-cols-1">
           <NoteBox label="Key highlights" value={form.highlights} onChange={v => setForm({ ...form, highlights: v })} readOnly={!canEdit} placeholder="Wins, good meetings, strong new leads…" />

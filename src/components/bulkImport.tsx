@@ -156,7 +156,7 @@ export function BulkImportDialog({ existing, opportunities, onClose, onImported,
     setBusy(true); setErr('');
     const oppFor = (company: string) => opportunities.find(o => o.company.toLowerCase() === company.toLowerCase())?.id ?? null;
     const stamp = `Bulk upload ${new Date().toISOString().slice(0, 10)}`;
-    const rows = toImport.map(p => ({ ...p.draft, source: p.draft.source || stamp, opportunity_id: oppFor(p.draft.company) }));
+    const rows = toImport.map(p => ({ ...p.draft, source: p.draft.source ? `${p.draft.source} (${stamp})` : stamp, opportunity_id: oppFor(p.draft.company) }));
     let updated = 0;
     for (const p of toUpdate) {
       const { error } = await supabase.from('contacts').update(p.patch!).eq('id', p.existingId!);

@@ -8,13 +8,23 @@ export interface WeekMetrics {
   signals_received: number; relevant_signals: number; added_to_pipeline: number; contacts_extracted: number;
   positive_responses: number | null; meetings_booked: number | null; conversions: number | null;
   emails_sent: number; emails_replied: number; reports_submitted: number; consolidated_at: string | null; has_notes: boolean;
+  campaigns_started?: number; accounts_from_crm?: number; accounts_manual?: number; accounts_public?: number;
+  contacts_added?: number; contacts_from_crm?: number; contacts_manual?: number; contacts_public?: number;
 }
 
 export const METRICS: { key: keyof WeekMetrics; label: string }[] = [
   { key: 'signals_received', label: 'Total signals received' },
   { key: 'relevant_signals', label: 'Relevant signals' },
   { key: 'added_to_pipeline', label: 'Added to the pipeline' },
+  { key: 'accounts_from_crm', label: '· of which uploaded from CRM' },
+  { key: 'accounts_manual', label: '· of which manually added' },
+  { key: 'accounts_public', label: '· of which sourced from public domain' },
+  { key: 'contacts_added', label: 'Contacts added' },
+  { key: 'contacts_from_crm', label: '· of which uploaded from CRM' },
+  { key: 'contacts_manual', label: '· of which manually added' },
+  { key: 'contacts_public', label: '· of which sourced from public domain' },
   { key: 'contacts_extracted', label: 'Contacts extracted for reach-out' },
+  { key: 'campaigns_started', label: 'Email campaigns started (people added)' },
   { key: 'emails_sent', label: 'Emails marked as sent' },
   { key: 'emails_replied', label: 'Marked as replied' },
   { key: 'positive_responses', label: 'Positive responses' },

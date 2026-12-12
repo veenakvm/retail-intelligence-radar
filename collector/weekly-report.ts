@@ -4,6 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { budgetAllows, recordUsage } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
+import { FOCUS, SOURCES, contactSourceOf, sourceOf } from '../src/lib/focus.ts';
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) { console.error('Supabase settings missing'); process.exit(1); }
@@ -17,13 +18,25 @@ const start = new Date(now); start.setUTCDate(start.getUTCDate() - 7 - ((start.g
 const weekStart = start.toISOString().slice(0, 10);
 
 const [{ data: opps }, { data: activity }, { data: signals }, { data: team }, { data: comp }] = await Promise.all([
-  db.from('opportunities').select('id, company, stage, priority, owner_id, next_action, created_at, updated_at, auto_created, closed_outcome, close_category, close_lesson, closed_at'),
+  db.from('opportunities').select('id, company, stage, priority, owner_id, next_action, created_at, updated_at, auto_created, closed_outcome, close_category, close_lesson, closed_at, focus, source, signal_id'),
   db.from('opportunity_activity').select('opportunity_id, change, created_at').gte('created_at', weekAgo),
   db.from('signals').select('company, title, summary, signal_type, sector, country, fit_score, fit_area, url').eq('relevant', true).gte('published_at', weekAgo).order('fit_score', { ascending: false }).limit(200),
   db.from('team_members').select('user_id, email, full_name'),
   db.from('competitor_news').select('competitor, title, url').gte('published_at', weekAgo).limit(50),
 ]);
 const all = opps ?? [];
+// Contacts, all of them (1,000 per request).
+const contacts: { company: string; opportunity_id: string | null; source: string; campaign_added_at: string | null }[] = [];
+for (let from = 0; ; from += 1000) {
+  const { data, error: ce } = await db.from('contacts').select('company, opportunity_id, source, campaign_added_at').range(from, from + 999);
+  if (ce) { console.log('Contacts not counted: ' + ce.message); break; }
+  contacts.push(...(data ?? []));
+  if (!data || data.length < 1000) break;
+}
+const oppById = new Map(all.map(o => [o.id, o])), oppByName = new Map(all.map(o => [o.company.toLowerCase(), o]));
+const accountFocus = (c: (typeof contacts)[number]) => ((c.opportunity_id && oppById.get(c.opportunity_id)) || oppByName.get(c.company.toLowerCase()))?.focus ?? '';
+const countFocus = (vals: string[]) => Object.fromEntries(FOCUS.map(f => [f.value, vals.filter(v => v === f.value).length]));
+const countSource = (vals: string[]) => Object.fromEntries(SOURCES.map(x => [x.value, vals.filter(v => v === x.value).length]));
 const name = (id: string | null) => (team ?? []).find(t => t.user_id === id)?.full_name || (team ?? []).find(t => t.user_id === id)?.email || 'Unassigned';
 const stageMoves = (activity ?? []).filter(a => (a.change as Record<string, unknown>)?.stage)
   .map(a => ({ company: all.find(o => o.id === a.opportunity_id)?.company ?? '?', to: ((a.change as Record<string, { to: string }>).stage).to }));
@@ -41,6 +54,12 @@ const stats = {
   new_signals: (signals ?? []).length,
   top_signals: (signals ?? []).slice(0, 10).map(s => ({ company: s.company, title: s.title, fit: s.fit_score, service: s.fit_area, url: s.url })),
   competitor_mentions: (comp ?? []).length,
+  campaigns_started: contacts.filter(c => c.campaign_added_at && c.campaign_added_at >= weekAgo).length,
+  accounts_by_focus: countFocus(all.map(o => o.focus ?? '')),
+  accounts_by_source: countSource(all.map(o => sourceOf(o))),
+  contacts_total: contacts.length,
+  contacts_by_focus: countFocus(contacts.map(accountFocus)),
+  contacts_by_source: countSource(contacts.map(contactSourceOf)),
 };
 
 let report: Record<string, unknown> = {};
@@ -86,6 +105,11 @@ if (RESEND_API_KEY && REPORT_RECIPIENTS) {
   const li = (items: unknown) => (Array.isArray(items) ? items : []).map(i => `<li>${esc(i)}</li>`).join('');
   const html = `<h2>${esc(report.headline ?? 'Weekly pipeline report')}</h2><p>${esc(report.summary)}</p>
 <p><b>Open pipeline:</b> ${Object.entries(stats.open_by_stage).map(([k, v]) => `${k} ${v}`).join(' · ')} · <b>New:</b> ${stats.new_opportunities} · <b>Stalled:</b> ${stats.stalled.length}</p>
+<p><b>Email campaigns started this week:</b> ${stats.campaigns_started}</p>
+<p><b>Accounts by focus:</b> ${Object.entries(stats.accounts_by_focus).map(([k, v]) => `${k} ${v}`).join(' · ')}<br>
+<b>Accounts by source:</b> ${Object.entries(stats.accounts_by_source).map(([k, v]) => `${k} ${v}`).join(' · ')}<br>
+<b>Contacts (${stats.contacts_total}) by account focus:</b> ${Object.entries(stats.contacts_by_focus).map(([k, v]) => `${k} ${v}`).join(' · ')}<br>
+<b>Contacts by source:</b> ${Object.entries(stats.contacts_by_source).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
 <h3>Highlights</h3><ul>${li(report.highlights)}</ul><h3>Needs attention</h3><ul>${li(report.attention_needed)}</ul>
 <h3>Recommended actions</h3><ul>${li(report.recommended_actions)}</ul>
 <p><a href="${esc(SITE_URL || '')}">Open the Retail Intelligence Radar</a></p>`;

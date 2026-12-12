@@ -6,6 +6,8 @@ import type { CollectorRun, Opportunity, Signal } from '../lib/types';
 import { PageHeader, ScoreExplanation, SignalBadge, Spinner, Stat, ErrorNote } from '../components/ui';
 import type { View } from '../App';
 import { ServiceLineChip } from '../components/serviceLine';
+import { FocusSourceCards, useFocusSnapshot } from '../components/focusCards';
+import { CONTACT_SOURCE_MEANING } from '../lib/focus';
 
 const since = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
 
@@ -15,6 +17,7 @@ export default function Overview({ go }: { go: (v: View) => void }) {
       .order('published_at', { ascending: false }).limit(500), []);
   const opps = useQuery<Opportunity[]>(() =>
     supabase.from('opportunities').select('*').neq('stage', 'Closed').order('updated_at', { ascending: false }).limit(6), []);
+  const snap = useFocusSnapshot();
   const run = useQuery<CollectorRun[]>(() =>
     supabase.from('collector_runs').select('*').order('started_at', { ascending: false }).limit(10), []);
 
@@ -49,6 +52,20 @@ export default function Overview({ go }: { go: (v: View) => void }) {
         <Stat label="Expansion" value={signals.loading ? '…' : count('Expansion')} sub="Stores, markets, channels" />
         <Stat label="Technology" value={signals.loading ? '…' : count('Technology')} sub="Platforms, AI, modernisation" />
       </div>
+      {snap.data && (
+        <div className="card mb-4 space-y-3 p-4">
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-bold">Pipeline accounts by focus and source <span className="font-normal text-gray-500">· {snap.data.accounts.total.toLocaleString('en-IN')} accounts</span></h3>
+              <button className="btn text-xs" onClick={() => go('pipeline')}>Open pipeline <ArrowRight className="h-3.5 w-3.5" /></button></div>
+            <FocusSourceCards counts={snap.data.accounts} compact />
+          </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-bold">Contacts by account focus and source <span className="font-normal text-gray-500">· {snap.data.contacts.total.toLocaleString('en-IN')} contacts</span></h3>
+              <button className="btn text-xs" onClick={() => go('contacts')}>Open contacts <ArrowRight className="h-3.5 w-3.5" /></button></div>
+            <FocusSourceCards counts={snap.data.contacts} sourceMeaning={CONTACT_SOURCE_MEANING} compact />
+          </div>
+        </div>
+      )}
       <div className="grid gap-3 lg:grid-cols-[1.5fr_1fr]">
         <div className="card p-4">
           <h3 className="mb-2 text-sm font-bold">Highest-fit recent signals</h3>
