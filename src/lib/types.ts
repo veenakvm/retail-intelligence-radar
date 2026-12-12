@@ -49,6 +49,10 @@ export interface Opportunity {
   source?: string;
   must_close?: boolean;
   must_add?: boolean;
+  focus?: string;
+  next_followup_date?: string | null;
+  expected_close_date?: string | null;
+  last_contacted_date?: string | null;
   company_domain?: string;
   account_type?: string;
   company_website?: string;

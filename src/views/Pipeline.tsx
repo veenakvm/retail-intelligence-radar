@@ -15,6 +15,7 @@ import { whoTheyAre } from '../lib/icp';
 import { RETAIL_DIVISIONS } from '../lib/divisions';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
 import { AddToCampaignDialog } from '../components/campaignAdd';
+import { DATES, FOCUS, SOURCES, focusOf, focusRank, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
 
 const PRIORITY_STYLE: Record<string, string> = {
   High: 'bg-red-50 text-red-700',
@@ -32,14 +33,43 @@ const STAGE_ACCENT: Record<string, string> = {
 type ContactLite = { full_name: string; role: string; linkedin_url: string; do_not_contact?: boolean; agency_sent_at?: string | null };
 type OppWithCount = Opportunity & { contacts?: ContactLite[] };
 
-/** Where the account came from: the label set at upload (e.g. "Personal contacts"), else how it was added. */
-const sourceOf = (o: Opportunity) => o.source || (o.auto_created ? 'Auto from news' : o.signal_id ? 'News signal' : 'Added by hand');
-const FLAG_MIGRATION = 'Run supabase/migrations/018_account_source_flags.sql in Supabase first.';
-function FlagBadges({ o }: { o: Opportunity }) {
-  return (<>
-    {o.must_close && <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Must close</span>}
-    {o.must_add && <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Must add</span>}
-  </>);
+const FLAG_MIGRATION = 'Run supabase/migrations/019_focus_dates.sql in Supabase first.';
+const isMigrationError = (m: string) => /focus|_date|source|must_/.test(m) && /column|schema cache/.test(m);
+function FocusBadge({ v }: { v?: string }) {
+  const f = focusOf(v);
+  return f ? <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`} title={f.meaning}>{f.icon} {f.value}</span> : null;
+}
+function SourceBadge({ o }: { o: Opportunity }) {
+  const v = sourceOf(o);
+  return <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${sourceStyle(v)}`} title={SOURCES.find(x => x.value === v)?.meaning}>{v}</span>;
+}
+function FocusSelect({ value, onChange, className = '' }: { value?: string; onChange: (v: string) => void; className?: string }) {
+  return (
+    <select className={`field py-1 text-xs font-semibold ${focusOf(value)?.badge ?? ''} ${className}`} value={value ?? ''} onChange={e => onChange(e.target.value)} aria-label="Focus" title={focusOf(value)?.meaning}>
+      <option value="" className="bg-white text-gray-800">— No focus —</option>
+      {FOCUS.map(f => <option key={f.value} value={f.value} title={f.meaning} className="bg-white text-gray-800">{f.icon} {f.value}</option>)}
+    </select>
+  );
+}
+/** What each focus level and source means (shown above the pipeline). */
+function FocusLegend() {
+  return (
+    <details className="card mb-3 p-3 text-xs">
+      <summary className="cursor-pointer font-semibold text-gray-700">What do Focus and Source mean?</summary>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <div><p className="mb-1 font-semibold">Focus (the team’s call, most important first)</p>
+          <ul className="space-y-1">{FOCUS.map(f => <li key={f.value} className="flex items-start gap-2"><FocusBadge v={f.value} /><span className="text-gray-600">{f.meaning}</span></li>)}</ul>
+          <p className="mt-1 text-gray-500">Priority (High / Medium / Low) is separate: it comes from the fit score.</p></div>
+        <div><p className="mb-1 font-semibold">Source (where the account came from)</p>
+          <ul className="space-y-1">{SOURCES.map(x => <li key={x.value} className="flex items-start gap-2"><span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${x.badge}`}>{x.value}</span><span className="text-gray-600">{x.meaning}</span></li>)}</ul>
+          <p className="mb-1 mt-2 font-semibold">Dates the team enters</p>
+          <ul className="space-y-0.5 text-gray-600">{DATES.map(d => <li key={d.key}><b>{d.label}:</b> {d.hint}.</li>)}<li>A follow-up date that is today or past shows in red.</li></ul></div>
+      </div>
+    </details>
+  );
+}
+function DateInput({ value, onChange, due }: { value?: string | null; onChange: (v: string | null) => void; due?: boolean }) {
+  return <input type="date" className={`field w-[130px] py-1 text-xs ${due ? 'border-red-400 bg-red-50 text-red-700' : ''}`} value={value ?? ''} onChange={e => onChange(e.target.value || null)} />;
 }
 
 export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
@@ -49,8 +79,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [q, setQ] = useState('');
   const [me, setMe] = useState<string | null>(null);
   // Filters, remembered for each person in this browser.
-  type Filters = { priority: string; owner: string; stage: string; division: string; source: string };
-  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '', source: '' };
+  type Filters = { priority: string; owner: string; stage: string; division: string; source: string; focus: string };
+  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '', source: '', focus: '' };
   const [filters, setFilters] = useState<Filters>(noFilters);
   useEffect(() => {
     if (!me) return;
@@ -61,7 +91,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     setFilters(next);
     try { if (me) localStorage.setItem(`pipelineFilters:${me}`, JSON.stringify(next)); } catch { /* private mode */ }
   };
-  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || filters.source || q);
+  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || filters.source || filters.focus || q);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -98,8 +128,11 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
     (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
     (!filters.division || (filters.division === 'clients' ? o.account_type === 'Existing client' : (o.retail_division ?? '') === filters.division)) &&
-    (!filters.source || (filters.source === ':must_close' ? !!o.must_close : filters.source === ':must_add' ? !!o.must_add : filters.source === ':either' ? !!(o.must_close || o.must_add) : sourceOf(o) === filters.source)) &&
-    (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase()))), [data, filters, me, q]);
+    (!filters.source || sourceOf(o) === filters.source) &&
+    (!filters.focus || (filters.focus === ':any' ? !!focusOf(o.focus) : filters.focus === ':due' ? followUpDue(o) : o.focus === filters.focus)) &&
+    (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
+    // Must win first, then Hot lead, Must close, Must add; the rest by last update.
+    .sort((a, b) => focusRank(a.focus) - focusRank(b.focus)), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {
     const m = team.data?.find(t => t.user_id === id);
@@ -110,19 +143,18 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
     // Moving to Closed asks for won/lost and the reason first.
     if (patch.stage === 'Closed' && Object.keys(patch).length === 1) { setClosingId(id); return; }
     const { error: e } = await supabase.from('opportunities').update(patch).eq('id', id);
-    if (e) toast(/must_close|must_add|source/.test(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
+    if (e) toast(isMigrationError(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
     else { if (msg) toast(msg); reload(); }
   };
-  const sources = useMemo(() => [...new Set((data ?? []).map(sourceOf))].sort(), [data]);
   const bulk = async (patch: Partial<Opportunity>, msg: string) => {
     const { error: e } = await supabase.from('opportunities').update(patch).in('id', [...picked]);
-    if (e) toast(/must_close|must_add|source/.test(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
+    if (e) toast(isMigrationError(e.message) ? FLAG_MIGRATION : 'Could not save: ' + e.message);
     else { toast(msg); reload(); }
   };
 
   const exportCsv = () => downloadCsv(`opportunity-pipeline-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Source', 'Must close', 'Must add to pipeline', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
-    rows.map(o => [o.company, sourceOf(o), o.must_close ? 'Yes' : '', o.must_add ? 'Yes' : '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
+    ['Company', 'Focus', 'Source', 'Next follow-up', 'Expected close', 'Last contacted', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
+    rows.map(o => [o.company, o.focus ?? '', sourceOf(o), o.next_followup_date ?? '', o.expected_close_date ?? '', o.last_contacted_date ?? '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
 
   const open = rows.find(o => o.id === openId) ?? (data ?? []).find(o => o.id === openId);
   const closing = (data ?? []).find(o => o.id === closingId);
@@ -139,6 +171,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
 
+      <FocusLegend />
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <input className="field min-w-[200px] flex-1" value={q} onChange={e => setQ(e.target.value)} placeholder="Search account, trigger, notes…" />
         <select className="field w-auto py-1.5 text-xs" value={filters.priority} onChange={e => setFilter('priority', e.target.value)} aria-label="Priority and score">
@@ -163,12 +196,15 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="clients">Existing clients only</option>
           {RETAIL_DIVISIONS.map(d => <option key={d} value={d}>{d}</option>)}
         </select>
-        <select className="field w-auto py-1.5 text-xs" value={filters.source} onChange={e => setFilter('source', e.target.value)} aria-label="Source and flags">
+        <select className="field w-auto py-1.5 text-xs" value={filters.focus} onChange={e => setFilter('focus', e.target.value)} aria-label="Focus">
+          <option value="">All focus</option>
+          {FOCUS.map(f => <option key={f.value} value={f.value}>{f.icon} {f.value}</option>)}
+          <option value=":any">Any focus set</option>
+          <option value=":due">Follow-up due (today or past)</option>
+        </select>
+        <select className="field w-auto py-1.5 text-xs" value={filters.source} onChange={e => setFilter('source', e.target.value)} aria-label="Source">
           <option value="">All sources</option>
-          <option value=":must_close">Must close</option>
-          <option value=":must_add">Must add to pipeline</option>
-          <option value=":either">Must close or must add</option>
-          <optgroup label="Source">{sources.map(s => <option key={s} value={s}>{s}</option>)}</optgroup>
+          {SOURCES.map(x => <option key={x.value} value={x.value}>{x.value}</option>)}
         </select>
         {filtered && (
           <span className="flex items-center gap-2 text-xs text-gray-600">
@@ -191,21 +227,15 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <b>{picked.size} account{picked.size === 1 ? '' : 's'} selected</b>
           <button className="btn-primary" onClick={() => setAgency(true)}><Send className="h-3.5 w-3.5" /> Export selected for agency</button>
           <button className="btn" onClick={() => setCampaign(true)}><Mail className="h-3.5 w-3.5" /> Add to email campaign</button>
-          <select className="field w-auto py-1.5 text-xs" value="" aria-label="Flag or relabel the selected accounts"
+          <select className="field w-auto py-1.5 text-xs" value="" aria-label="Set focus or source for the selected accounts"
             onChange={e => {
-              const v = e.target.value, n = picked.size;
-              if (v === 'close1') bulk({ must_close: true }, `${n} marked Must close`);
-              else if (v === 'close0') bulk({ must_close: false }, `Must close removed from ${n}`);
-              else if (v === 'add1') bulk({ must_add: true }, `${n} marked Must add to pipeline`);
-              else if (v === 'add0') bulk({ must_add: false }, `Must add removed from ${n}`);
-              else if (v === 'source') { const s = window.prompt('Source for the selected accounts (e.g. Personal contacts):', 'Personal contacts'); if (s != null) bulk({ source: s.trim() }, `Source set for ${n}`); }
+              const [k, v] = e.target.value.split('|'), n = picked.size;
+              if (k === 'focus') bulk({ focus: v }, v ? `${n} marked ${v}` : `Focus cleared on ${n}`);
+              else if (k === 'source') bulk({ source: v }, `${n} set to ${v}`);
             }}>
             <option value="">Mark selected…</option>
-            <option value="close1">Must close</option>
-            <option value="add1">Must add to pipeline</option>
-            <option value="close0">Remove Must close</option>
-            <option value="add0">Remove Must add</option>
-            <option value="source">Set source (e.g. Personal contacts)…</option>
+            <optgroup label="Focus">{FOCUS.map(f => <option key={f.value} value={`focus|${f.value}`}>{f.icon} {f.value}</option>)}<option value="focus|">Clear focus</option></optgroup>
+            <optgroup label="Source">{SOURCES.map(x => <option key={x.value} value={`source|${x.value}`}>{x.value}</option>)}</optgroup>
           </select>
           <button className="btn ml-auto" onClick={() => savePicked(new Set())}>Clear selection</button>
         </div>
@@ -256,7 +286,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                             <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${PRIORITY_STYLE[o.priority]}`}>{o.priority}</span>
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-1"><FlagBadges o={o} />{o.source && <span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">{o.source}</span>}</div>
+                        <div className="mt-1 flex flex-wrap gap-1"><FocusBadge v={o.focus} /><SourceBadge o={o} /></div>
+                        {(o.next_followup_date || o.expected_close_date) && <p className="mt-1 text-[10px] text-gray-500">{o.next_followup_date && <span className={followUpDue(o) ? 'font-semibold text-red-600' : ''}>Follow up {fmtDay(o.next_followup_date)}</span>}{o.next_followup_date && o.expected_close_date && ' · '}{o.expected_close_date && <>Close {fmtDay(o.expected_close_date)}</>}</p>}
                         {o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
                         {o.next_action && <p className="mt-2 line-clamp-2 text-[11px] text-gray-500"><span className="font-semibold text-gray-600">Next:</span> {o.next_action}</p>}
                         {o.poc && <PocLine poc={o.poc} />}
@@ -276,13 +307,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[2150px]">
+          <table className="w-full min-w-[2500px]">
             <thead>
               <tr>
                 <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
                   checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
                   onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
-                <th className="th">Account</th><th className="th">Source</th><th className="th text-center">Must close</th><th className="th text-center">Must add to pipeline</th><th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
+                <th className="th">Account</th><th className="th">Focus</th><th className="th">Source</th>{DATES.map(d => <th key={d.key} className="th" title={d.hint}>{d.label}</th>)}<th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
                 <th className="th">Annual revenue</th><th className="th">Employees</th><th className="th">Headquarters · locations</th><th className="th">GCC</th><th className="th">Hiring for QA</th>
                 <th className="th">Priority</th><th className="th">Stage</th><th className="th">Owner</th><th className="th">Next action</th>
               </tr>
@@ -297,9 +328,9 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                     {o.company_website && <a href={o.company_website.startsWith('http') ? o.company_website : `https://${o.company_website}`} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand-600 hover:underline">{o.company_website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>}
                     <div className="text-[11px] text-gray-500">Updated {formatDate(o.updated_at)}</div>
                   </td>
-                  <td className="td text-xs"><span className="rounded-full bg-[#eef2f8] px-1.5 py-0.5 text-[10px] font-semibold text-gray-600">{sourceOf(o)}</span></td>
-                  <td className="td text-center"><input type="checkbox" className="h-4 w-4 accent-rose-600" checked={!!o.must_close} onChange={e => update(o.id, { must_close: e.target.checked }, e.target.checked ? `${o.company}: Must close` : 'Must close removed')} aria-label={`${o.company} must close`} /></td>
-                  <td className="td text-center"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={!!o.must_add} onChange={e => update(o.id, { must_add: e.target.checked }, e.target.checked ? `${o.company}: Must add to pipeline` : 'Must add removed')} aria-label={`${o.company} must add to pipeline`} /></td>
+                  <td className="td"><FocusSelect className="w-[200px]" value={o.focus} onChange={v => update(o.id, { focus: v }, v ? `${o.company}: ${v}` : 'Focus cleared')} /></td>
+                  <td className="td"><SourceBadge o={o} /></td>
+                  {DATES.map(d => <td key={d.key} className="td"><DateInput value={o[d.key]} due={d.key === 'next_followup_date' && followUpDue(o)} onChange={v => update(o.id, { [d.key]: v } as Partial<Opportunity>, `${d.label} ${v ? 'set' : 'cleared'}`)} /></td>)}
                   <td className="td text-xs">{o.retail_division || <Dash o={o} />}</td>
                   <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
                   <td className="td min-w-[170px]">
@@ -486,13 +517,19 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
         <div><label className="label">Priority</label><PrioritySelect value={opp.priority} onChange={v => onUpdate({ priority: v }, 'Priority updated')} /></div>
         <div><label className="label">Owner</label><OwnerSelect team={team} value={opp.owner_id} onChange={v => onUpdate({ owner_id: v }, 'Owner updated')} /></div>
       </div>
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line p-2.5 text-xs">
-        <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="h-4 w-4 accent-rose-600" checked={!!opp.must_close} onChange={e => onUpdate({ must_close: e.target.checked }, e.target.checked ? 'Marked Must close' : 'Must close removed')} /> Must close</label>
-        <label className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={!!opp.must_add} onChange={e => onUpdate({ must_add: e.target.checked }, e.target.checked ? 'Marked Must add to pipeline' : 'Must add removed')} /> Must add to pipeline</label>
-        <span className="ml-auto flex items-center gap-1.5 text-gray-500">Source
-          <input className="field w-44 py-1 text-xs" defaultValue={opp.source ?? ''} placeholder={sourceOf({ ...opp, source: '' })} key={opp.id + (opp.source ?? '')}
-            onBlur={e => { const v = e.target.value.trim(); if (v !== (opp.source ?? '')) onUpdate({ source: v }, 'Source updated'); }} />
-        </span>
+      <div className="mb-4 space-y-2 rounded-lg border border-line p-3 text-xs">
+        <div className="grid grid-cols-2 gap-2">
+          <div><label className="label">Focus</label><FocusSelect className="w-full" value={opp.focus} onChange={v => onUpdate({ focus: v }, v ? `Marked ${v}` : 'Focus cleared')} />
+            {focusOf(opp.focus) && <p className="mt-1 text-[11px] text-gray-500">{focusOf(opp.focus)!.meaning}</p>}</div>
+          <div><label className="label">Source</label>
+            <select className="field w-full py-1 text-xs" value={sourceOf(opp)} onChange={e => onUpdate({ source: e.target.value }, 'Source updated')}>
+              {SOURCES.map(x => <option key={x.value} value={x.value}>{x.value}</option>)}
+            </select></div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {DATES.map(d => <div key={d.key}><label className="label" title={d.hint}>{d.label}</label>
+            <DateInput value={opp[d.key as DateKey]} due={d.key === 'next_followup_date' && followUpDue(opp)} onChange={v => onUpdate({ [d.key]: v } as Partial<Opportunity>, `${d.label} ${v ? 'set' : 'cleared'}`)} /></div>)}
+        </div>
       </div>
 
       {opp.closed_outcome && (
@@ -656,7 +693,7 @@ export function AddOpportunityDialog({ onClose, onSaved }: { onClose: () => void
     const company = f.company.trim();
     const { data: dup } = await supabase.from('opportunities').select('id, owner_id').ilike('company', company.replace(/[%_\\]/g, '')).neq('stage', 'Closed').limit(1);
     if (dup?.length) { setSaving(false); return setErr(`${company} is already in the pipeline. Open it there instead of adding it again.`); }
-    const { data, error } = await supabase.from('opportunities').insert({ ...f, company }).select('id').single();
+    const { data, error } = await supabase.from('opportunities').insert({ ...f, company, source: 'Manually added' }).select('id').single();
     if (error) { setSaving(false); return setErr(error.message); }
     if (poc.full_name.trim()) {
       const { data: c, error: ce } = await supabase.from('contacts')
