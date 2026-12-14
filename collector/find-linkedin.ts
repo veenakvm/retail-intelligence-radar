@@ -2,7 +2,8 @@
 // linkedin.com (LinkedIn itself is never read). Saved contacts get the link on their contact record;
 // people named in the news get it stored next to their name. Every link is a suggestion to check.
 import Anthropic from '@anthropic-ai/sdk';
-import { budgetAllows, recordUsage } from './usage.ts';
+import { budgetAllows } from './usage.ts';
+import { lookUpLinkedIn } from './linkedinLookup.ts';
 import { createClient } from '@supabase/supabase-js';
 import { whoTheyAre } from '../src/lib/icp.ts';
 
@@ -11,40 +12,12 @@ const client = new Anthropic();
 // SEARCH_MODEL (GitHub variable) sets the model for the web-search steps; Haiku is far cheaper per token.
 // Haiku: tested 7 Dec 2026 on 20 people: 12 of 15 known links found again, none wrong, at about a quarter of the cost.
 const MODEL = process.env.LINKEDIN_MODEL || 'claude-haiku-5-5';
-const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
 const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 interface Target { kind: 'contact' | 'news'; name: string; title: string; company: string; save: (url: string, location: string) => Promise<void>; skip: () => Promise<void> }
 
-/** One person: search, then a single JSON line back. Returns a profile link or ''. */
-async function lookUp(t: Target): Promise<{ url: string; confidence: string; location: string }> {
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content:
-    `Find the LinkedIn profile of ${t.name}${t.title ? `, ${t.title}` : ''}, at ${t.company}. Search linkedin.com for their name with the company.\n` +
-    `Only accept a profile whose name matches and whose headline or experience shows ${t.company} (current or recent). ` +
-    `If several people match and you cannot tell which, or none match, answer none.\n` +
-    `End your reply with one line of JSON and nothing after it: {"url": "https://www.linkedin.com/in/...", "location": "city, country shown on the profile, or empty", "confidence": "high" | "medium" | "none"}` }];
-  for (let turn = 0; turn < 3; turn++) {
-    const res = await client.beta.messages.create({
-      model: MODEL, max_tokens: 2000,
-      ...FALLBACK,
-      output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2, allowed_domains: ['linkedin.com'] }],
-      messages,
-    });
-    await recordUsage(res, 'LinkedIn profile search', t.name + ' · ' + t.company);
-    if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
-    const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
-    const m = text.match(/\{[^{}]*"url"[^{}]*\}\s*$/);
-    if (!m) return { url: '', confidence: 'none', location: '' };
-    try {
-      const j = JSON.parse(m[0]) as { url?: string; confidence?: string; location?: string };
-      const ok = /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(j.url ?? '') && ['high', 'medium'].includes(j.confidence ?? '');
-      return ok ? { url: j.url!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin'), confidence: j.confidence!, location: (j.location ?? '').trim().slice(0, 120) } : { url: '', confidence: 'none', location: '' };
-    } catch { return { url: '', confidence: 'none', location: '' }; }
-  }
-  return { url: '', confidence: 'none', location: '' };
-}
+const lookUp = (t: Target) => lookUpLinkedIn(client, MODEL, t.name, t.title, t.company);
 
 // Pipeline accounts (open opportunities).
 // Cost control: only accounts that are not Low priority (score 30+), unless ALL_ACCOUNTS is set.

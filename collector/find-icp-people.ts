@@ -5,6 +5,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { budgetAllows } from './usage.ts';
 import { createClient } from '@supabase/supabase-js';
 import { norm, samePerson, searchPeople } from './peopleSearch.ts';
+import { lookUpLinkedIn } from './linkedinLookup.ts';
+const LINKEDIN_MODEL = process.env.LINKEDIN_MODEL || 'claude-haiku-5-5';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const client = new Anthropic();
@@ -45,6 +47,14 @@ async function work(o: (typeof todo)[number]) {
     const links = new Set((existing ?? []).map(c => (c.linkedin_url || '').toLowerCase()).filter(Boolean));
     const known = (existing ?? []).map(c => c.full_name);
     const fresh = found.filter(p => !names.has(norm(p.name)) && !known.some(k => samePerson(k, p.name)) && !(p.url && links.has(p.url.toLowerCase())));
+    // Each new person gets their LinkedIn profile link straight away (the agency needs it to find email and phone).
+    for (const p of fresh) {
+      if (p.url) continue;
+      try {
+        const r = await lookUpLinkedIn(client, LINKEDIN_MODEL, p.name, p.title, o.company);
+        if (r.url && !links.has(r.url.toLowerCase())) { p.url = r.url; if (!p.location) p.location = r.location; }
+      } catch { /* leave without a link; find-linkedin tries again later */ }
+    }
     if (fresh.length) {
       const { error: e } = await db.from('contacts').insert(fresh.map(p => ({
         company: o.company, opportunity_id: o.id, full_name: p.name, role: p.title, linkedin_url: p.url, location: p.location,
@@ -56,7 +66,7 @@ async function work(o: (typeof todo)[number]) {
     }
     const kept = (o.notes ?? '').split('\n').filter((l: string) => !l.startsWith(OLD_MARK)).join('\n');
     await db.from('opportunities').update({ notes: `${kept ? kept + '\n' : ''}${MARK} ${today}: ${fresh.length} added.` }).eq('id', o.id);
-    console.log(`${fresh.length ? '✓' : '–'} ${o.company}: ${fresh.map(p => `${p.name} (${p.title})`).join('; ') || 'no confident matches'}`);
+    console.log(`${fresh.length ? '✓' : '–'} ${o.company}: ${fresh.map(p => `${p.name} (${p.title})${p.url ? ' · LinkedIn' : ''}${p.location ? ' · ' + p.location : ''}`).join('; ') || 'no confident matches'}`);
   } catch (e) {
     failed++;
     console.log(`✗ ${o.company}: ${(e as Error).message.slice(0, 200)}`);

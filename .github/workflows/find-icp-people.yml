@@ -40,6 +40,7 @@ jobs:
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           SEARCH_MODEL: ${{ vars.SEARCH_MODEL }}
           PEOPLE_MODEL: ${{ vars.PEOPLE_MODEL }}
+          LINKEDIN_MODEL: ${{ vars.LINKEDIN_MODEL }}
           ACCOUNT_LIMIT: ${{ inputs.limit }}
           ONLY: ${{ inputs.only }}
           PEOPLE_COUNTRY: ${{ inputs.country }}
