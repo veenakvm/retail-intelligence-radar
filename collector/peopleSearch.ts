@@ -50,7 +50,7 @@ export async function searchPeople(client: Anthropic, MODEL: string, company: st
     `Roles to look for, most important first:\n${ROLES}\n` +
     (country ? `Only people based in ${country}: for a global company, look for its ${country} business, ${country} technology or capability centre (GCC) or ${country} office, and leave out people based in other countries. If no one based in ${country} can be found, return an empty list.\n` : '') +
     `If the company has no technology or engineering leader you can find (common at small retailers), also give its founder, CEO, managing director or head of IT, so the sales team has someone to ask for an introduction.\n` +
-    `Rules: only people who work at ${company} now, as far as the sources show (not a different company with a similar name); copy names and titles as written; ` +
+    `Rules: only living people who work at ${company} now: confirm it from a source dated in the last 2 years, and leave out anyone reported as deceased, retired or moved to another company (search for this when a source is older). Not a different company with a similar name. copy names and titles as written; ` +
     `leave out sales, marketing, finance, HR, legal and store-operations roles; never guess or invent a name. ` +
     `For each person give "linkedin" (their LinkedIn profile link if you saw one, else ""), "location" (city and country where they are based, as the source shows, else "") and "source" (the page where you found them). At most 5 people, most important first.\n` +
     `End your reply with one line of JSON and nothing after it: {"people": [{"name": "...", "title": "...", "linkedin": "", "location": "", "source": "https://...", "confidence": "high" | "medium"}]}` }];

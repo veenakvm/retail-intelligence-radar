@@ -12,6 +12,9 @@ on:
       country:
         description: 'Only people based in this country (type any for everywhere)'
         default: 'India'
+      remove_names:
+        description: 'Optional: people to delete first at those companies (comma-separated names)'
+        default: ''
       report_empty:
         description: 'Only list accounts with no one linked (no search)'
         type: boolean
@@ -44,5 +47,6 @@ jobs:
           ACCOUNT_LIMIT: ${{ inputs.limit }}
           ONLY: ${{ inputs.only }}
           PEOPLE_COUNTRY: ${{ inputs.country }}
+          REMOVE_NAMES: ${{ inputs.remove_names }}
           DEBUG: ${{ inputs.debug && '1' || '' }}
           REPORT_EMPTY: ${{ inputs.report_empty && '1' || '' }}

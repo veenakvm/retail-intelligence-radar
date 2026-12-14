@@ -34,8 +34,23 @@ if (process.env.REPORT_EMPTY) {
 }
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 // Cost control: Low-priority accounts (score 29 or below) are skipped unless named in ONLY or ALL_ACCOUNTS is set.
-const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK) && (process.env.ALL_ACCOUNTS || o.priority !== 'Low')).slice(0, LIMIT);
+const todo = opps.filter(o => only.length ? only.some(x => o.company.toLowerCase() === x || o.company.toLowerCase().includes(x)) : !(o.notes ?? '').includes(MARK) && (process.env.ALL_ACCOUNTS || o.priority !== 'Low')).slice(0, LIMIT);
 console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length} · people based in: ${COUNTRY || 'any country'}`);
+
+// REMOVE_NAMES: people to delete first (wrong person, deceased, based abroad), e.g. "Darshan Mehta, Robert Galvin".
+// Only web-found contacts the team has not worked on (no email, phone, campaign or agency export) are deleted.
+const removeNames = (process.env.REMOVE_NAMES ?? '').split(',').map(x => x.trim()).filter(Boolean);
+if (removeNames.length && todo.length) {
+  for (const o of todo) {
+    const { data: cs } = await db.from('contacts').select('id, full_name, email, phone, campaign_status, agency_sent_at, source').or(`opportunity_id.eq.${o.id},company.ilike."${o.company.replace(/["\\]/g, '')}"`);
+    for (const c of cs ?? []) {
+      if (!removeNames.some(n => samePerson(n, c.full_name))) continue;
+      if (c.email || c.phone || c.campaign_status || c.agency_sent_at) { console.log(`  kept ${c.full_name} (${o.company}): already worked on; delete by hand if wrong`); continue; }
+      const { error: de } = await db.from('contacts').delete().eq('id', c.id);
+      console.log(de ? `  could not delete ${c.full_name}: ${de.message}` : `  deleted ${c.full_name} (${o.company})`);
+    }
+  }
+}
 
 let added = 0, accountsWithPeople = 0, failed = 0;
 async function work(o: (typeof todo)[number]) {
@@ -46,7 +61,7 @@ async function work(o: (typeof todo)[number]) {
     const names = new Set((existing ?? []).map(c => norm(c.full_name)));
     const links = new Set((existing ?? []).map(c => (c.linkedin_url || '').toLowerCase()).filter(Boolean));
     const known = (existing ?? []).map(c => c.full_name);
-    const fresh = found.filter(p => !names.has(norm(p.name)) && !known.some(k => samePerson(k, p.name)) && !(p.url && links.has(p.url.toLowerCase())));
+    const fresh = found.filter(p => !removeNames.some(n => samePerson(n, p.name))).filter(p => !names.has(norm(p.name)) && !known.some(k => samePerson(k, p.name)) && !(p.url && links.has(p.url.toLowerCase())));
     // Each new person gets their LinkedIn profile link straight away (the agency needs it to find email and phone).
     for (const p of fresh) {
       if (p.url) continue;
