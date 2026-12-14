@@ -1,3 +1,4 @@
+import { basedIn, linkedInSearchUrl } from '../lib/linkedin';
 import { useEffect, useMemo, useState } from 'react';
 import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Table2, Upload, UserPlus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -45,6 +46,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const [emailFilter, setEmailFilter] = useState('');
   const [focusFilter, setFocusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
+  const [basedFilter, setBasedFilter] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
@@ -71,6 +73,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     (!emailFilter || (emailFilter === 'with' ? !!c.email : !c.email)) &&
     (!focusFilter || (focusFilter === ':any' ? !!focusOf(accountFocus(c)) : accountFocus(c) === focusFilter)) &&
     (!sourceFilter || contactSourceOf(c) === sourceFilter) &&
+    (!basedFilter || basedIn(c.location) === basedFilter || (basedFilter === 'india-unknown' && basedIn(c.location) !== 'abroad')) &&
     (!q || [c.full_name, c.role, c.company, c.email, c.phone, c.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => focusRank(accountFocus(a)) - focusRank(accountFocus(b)));
 
@@ -87,8 +90,8 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     opps.data?.find(o => o.company.toLowerCase() === draftCompany.trim().toLowerCase())?.id ?? null;
 
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Account focus', 'Source', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
-    rows.map(c => [c.company, accountFocus(c), contactSourceOf(c), c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.email, c.phone, c.source, c.notes, c.id]));
+    ['Company', 'Account focus', 'Source', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Based in', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
+    rows.map(c => [c.company, accountFocus(c), contactSourceOf(c), c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.location ?? '', c.email, c.phone, c.source, c.notes, c.id]));
 
   const pickedRows = rows.filter(c => picked.has(c.id));
   const allPicked = rows.length > 0 && rows.every(c => picked.has(c.id));
@@ -146,6 +149,9 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <select className="field w-auto" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} aria-label="Source">
           <option value="">All sources</option>
           {SOURCES.map(x => <option key={x.value} value={x.value}>{x.value}</option>)}
+        </select>
+        <select className="field w-auto" value={basedFilter} onChange={e => setBasedFilter(e.target.value)} aria-label="Based in">
+          <option value="">Based anywhere</option><option value="india">Based in India</option><option value="india-unknown">India or not known</option><option value="abroad">Based outside India</option><option value="unknown">Location not known</option>
         </select>
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Layout">
           {(['board', 'table', 'list'] as const).map(l => (
@@ -228,7 +234,10 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
                         <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
                           <span className={c.email ? 'text-teal-700' : 'text-gray-400'}>{c.email ? '✓ email' : 'no email'}</span>
                           <span className={c.phone ? 'text-teal-700' : 'text-gray-400'}>{c.phone ? '✓ phone' : 'no phone'}</span>
-                          {c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="font-semibold text-[#0a66c2] hover:underline">LinkedIn</a>}
+                          {c.linkedin_url
+                            ? <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="font-semibold text-[#0a66c2] hover:underline">LinkedIn</a>
+                            : <a href={linkedInSearchUrl(c.full_name, c.company)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="text-[#0a66c2] hover:underline" title="Opens a LinkedIn people search in your own LinkedIn">Find on LinkedIn</a>}
+                          {c.location && <span className="text-gray-500">· {c.location}</span>}
                           {c.do_not_contact && <span className="font-semibold text-red-600">do not contact</span>}
                         </div>
                       </article>
@@ -243,7 +252,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[1250px] text-xs">
             <thead><tr>
-              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Focus</th><th className="th">Source</th><th className="th">Stage</th>
+              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Based in</th><th className="th">Focus</th><th className="th">Source</th><th className="th">Stage</th>
               <th className="th">Email</th><th className="th">Phone</th><th className="th">LinkedIn</th><th className="th">Campaign</th><th className="th w-10"></th>
             </tr></thead>
             <tbody>
@@ -253,12 +262,13 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
                   <td className="td font-semibold">{c.full_name}{c.do_not_contact && <div className="text-[10px] font-semibold text-red-600">do not contact</div>}</td>
                   <td className="td">{c.role || '—'}<div className="text-[10px] text-gray-500">{whoTheyAre(c.role).label}</div></td>
                   <td className="td font-semibold text-brand-600">{c.company}</td>
+                  <td className="td whitespace-nowrap">{c.location || <span className="text-gray-400">—</span>}</td>
                   <td className="td"><FocusTag v={accountFocus(c)} /></td>
                   <td className="td"><SourceTag c={c} /></td>
                   <td className="td whitespace-nowrap">{stageOf(c)}</td>
                   <td className="td">{c.email ? <a className="hover:text-brand-600" href={`mailto:${c.email}`}>{c.email}</a> : <span className="text-gray-400">—</span>}</td>
                   <td className="td whitespace-nowrap">{c.phone || <span className="text-gray-400">—</span>}</td>
-                  <td className="td">{c.linkedin_url ? <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="font-semibold text-[#0a66c2] hover:underline">Profile</a> : <span className="text-gray-400">—</span>}</td>
+                  <td className="td whitespace-nowrap">{c.linkedin_url ? <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="font-semibold text-[#0a66c2] hover:underline">Profile</a> : <a href={linkedInSearchUrl(c.full_name, c.company)} target="_blank" rel="noreferrer" className="text-[#0a66c2] hover:underline" title="Opens a LinkedIn people search in your own LinkedIn; paste the profile link into the contact when you find them">Find</a>}</td>
                   <td className="td whitespace-nowrap text-[11px]">{c.campaign_status === 'active' ? `Email ${(c.campaign_step || 0) + 1} of 5 next` : c.campaign_status ? c.campaign_status : '—'}</td>
                   <td className="td"><button className="rounded p-1 text-gray-400 hover:text-brand-600" aria-label={`Edit ${c.full_name}`} onClick={() => setEditing(c)}><Pencil className="h-3.5 w-3.5" /></button></td>
                 </tr>

@@ -9,6 +9,9 @@ on:
       only:
         description: 'Optional: only these companies (comma-separated), searched again'
         default: ''
+      country:
+        description: 'Only people based in this country (type any for everywhere)'
+        default: 'India'
       report_empty:
         description: 'Only list accounts with no one linked (no search)'
         type: boolean
@@ -39,5 +42,6 @@ jobs:
           PEOPLE_MODEL: ${{ vars.PEOPLE_MODEL }}
           ACCOUNT_LIMIT: ${{ inputs.limit }}
           ONLY: ${{ inputs.only }}
+          PEOPLE_COUNTRY: ${{ inputs.country }}
           DEBUG: ${{ inputs.debug && '1' || '' }}
           REPORT_EMPTY: ${{ inputs.report_empty && '1' || '' }}

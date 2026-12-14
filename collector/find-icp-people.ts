@@ -15,7 +15,9 @@ const LIMIT = Number(process.env.ACCOUNT_LIMIT || 80);
 const MARK = 'ICP people web search v2';
 const OLD_MARK = 'ICP people web search';
 const today = new Date().toISOString().slice(0, 10);
-const search = (company: string, hint: string) => searchPeople(client, MODEL, company, hint);
+// PEOPLE_COUNTRY: only people based in this country (default India); 'any' for everywhere.
+const COUNTRY = /^(any|all)$/i.test(process.env.PEOPLE_COUNTRY ?? '') ? '' : (process.env.PEOPLE_COUNTRY || 'India');
+const search = (company: string, hint: string) => searchPeople(client, MODEL, company, hint, undefined, COUNTRY);
 
 const { data: opps, error } = await db.from('opportunities').select('id, company, company_domain, trigger, notes, stage, priority').neq('stage', 'Closed').order('updated_at', { ascending: false });
 if (error) throw new Error(error.message);
@@ -31,7 +33,7 @@ if (process.env.REPORT_EMPTY) {
 const only = (process.env.ONLY ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 // Cost control: Low-priority accounts (score 29 or below) are skipped unless named in ONLY or ALL_ACCOUNTS is set.
 const todo = opps.filter(o => only.length ? only.includes(o.company.toLowerCase()) : !(o.notes ?? '').includes(MARK) && (process.env.ALL_ACCOUNTS || o.priority !== 'Low')).slice(0, LIMIT);
-console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length}`);
+console.log(`Open pipeline accounts: ${opps.length} · to search now: ${todo.length} · people based in: ${COUNTRY || 'any country'}`);
 
 let added = 0, accountsWithPeople = 0, failed = 0;
 async function work(o: (typeof todo)[number]) {
@@ -45,7 +47,7 @@ async function work(o: (typeof todo)[number]) {
     const fresh = found.filter(p => !names.has(norm(p.name)) && !known.some(k => samePerson(k, p.name)) && !(p.url && links.has(p.url.toLowerCase())));
     if (fresh.length) {
       const { error: e } = await db.from('contacts').insert(fresh.map(p => ({
-        company: o.company, opportunity_id: o.id, full_name: p.name, role: p.title, linkedin_url: p.url,
+        company: o.company, opportunity_id: o.id, full_name: p.name, role: p.title, linkedin_url: p.url, location: p.location,
         source: `Found by web search, ${today}`,
         notes: `Found by web search (${p.confidence} confidence) on ${p.source}. Check they are still in the role. Email and phone not yet found.`,
       })));

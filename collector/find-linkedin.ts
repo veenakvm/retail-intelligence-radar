@@ -15,15 +15,15 @@ const FALLBACK = MODEL.includes('haiku') ? {} : { betas: ['server-side-fallback-
 const LIMIT = Number(process.env.LINKEDIN_LIMIT || 60);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-interface Target { kind: 'contact' | 'news'; name: string; title: string; company: string; save: (url: string) => Promise<void>; skip: () => Promise<void> }
+interface Target { kind: 'contact' | 'news'; name: string; title: string; company: string; save: (url: string, location: string) => Promise<void>; skip: () => Promise<void> }
 
 /** One person: search, then a single JSON line back. Returns a profile link or ''. */
-async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
+async function lookUp(t: Target): Promise<{ url: string; confidence: string; location: string }> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content:
     `Find the LinkedIn profile of ${t.name}${t.title ? `, ${t.title}` : ''}, at ${t.company}. Search linkedin.com for their name with the company.\n` +
     `Only accept a profile whose name matches and whose headline or experience shows ${t.company} (current or recent). ` +
     `If several people match and you cannot tell which, or none match, answer none.\n` +
-    `End your reply with one line of JSON and nothing after it: {"url": "https://www.linkedin.com/in/...", "confidence": "high" | "medium" | "none"}` }];
+    `End your reply with one line of JSON and nothing after it: {"url": "https://www.linkedin.com/in/...", "location": "city, country shown on the profile, or empty", "confidence": "high" | "medium" | "none"}` }];
   for (let turn = 0; turn < 3; turn++) {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 2000,
@@ -36,14 +36,14 @@ async function lookUp(t: Target): Promise<{ url: string; confidence: string }> {
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const text = res.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('');
     const m = text.match(/\{[^{}]*"url"[^{}]*\}\s*$/);
-    if (!m) return { url: '', confidence: 'none' };
+    if (!m) return { url: '', confidence: 'none', location: '' };
     try {
-      const j = JSON.parse(m[0]) as { url?: string; confidence?: string };
+      const j = JSON.parse(m[0]) as { url?: string; confidence?: string; location?: string };
       const ok = /^https:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\/[^/?#\s]+\/?$/i.test(j.url ?? '') && ['high', 'medium'].includes(j.confidence ?? '');
-      return ok ? { url: j.url!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin'), confidence: j.confidence! } : { url: '', confidence: 'none' };
-    } catch { return { url: '', confidence: 'none' }; }
+      return ok ? { url: j.url!.replace(/\/$/, '').replace(/^https:\/\/[a-z]{2,3}\.linkedin/i, 'https://www.linkedin'), confidence: j.confidence!, location: (j.location ?? '').trim().slice(0, 120) } : { url: '', confidence: 'none', location: '' };
+    } catch { return { url: '', confidence: 'none', location: '' }; }
   }
-  return { url: '', confidence: 'none' };
+  return { url: '', confidence: 'none', location: '' };
 }
 
 // Pipeline accounts (open opportunities).
@@ -57,7 +57,7 @@ const perCompany = new Map<string, number>();
 const targets: Target[] = [];
 
 // 1. Saved contacts without a LinkedIn link (skip ones already looked up).
-const { data: contacts } = await db.from('contacts').select('id, full_name, role, company, linkedin_url, notes, do_not_contact').eq('linkedin_url', '').limit(5000);
+const { data: contacts } = await db.from('contacts').select('id, full_name, role, company, linkedin_url, notes, do_not_contact, location').eq('linkedin_url', '').limit(5000);
 // Only the people worth reaching (decision makers, buyers, champions, leadership), best first, at most PER_ACCOUNT per account.
 const ranked = (contacts ?? []).map(c => ({ c, rank: whoTheyAre(c.role).rank })).filter(x => x.rank <= 8).sort((a, b) => a.rank - b.rank).map(x => x.c);
 for (const c of ranked) {
@@ -66,7 +66,7 @@ for (const c of ranked) {
   if (used >= PER_ACCOUNT) continue;
   perCompany.set(c.company.toLowerCase(), used + 1);
   targets.push({ kind: 'contact', name: c.full_name, title: c.role, company: c.company,
-    save: async url => { await db.from('contacts').update({ linkedin_url: url, notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn link found by web search: check it is the right person.` }).eq('id', c.id); },
+    save: async (url, location) => { await db.from('contacts').update({ linkedin_url: url, ...(location && !c.location ? { location } : {}), notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn link found by web search: check it is the right person.` }).eq('id', c.id); },
     skip: async () => { await db.from('contacts').update({ notes: `${c.notes ? c.notes + '\n' : ''}LinkedIn search: none found.` }).eq('id', c.id); } });
 }
 
@@ -101,7 +101,7 @@ async function work(t: Target) {
   if (!(await budgetAllows('search'))) { stop = true; console.log('Stopped: this month\'s AI budget for web searches is used up (see Usage & cost).'); return; }
   try {
     const r = await lookUp(t);
-    if (r.url) { await t.save(r.url); found++; console.log(`✓ ${t.name} (${t.company}): ${r.url} [${r.confidence}]`); }
+    if (r.url) { await t.save(r.url, r.location); found++; console.log(`✓ ${t.name} (${t.company}): ${r.url} [${r.confidence}]${r.location ? ' · ' + r.location : ''}`); }
     else { await t.skip(); none++; console.log(`– ${t.name} (${t.company}): no confident match`); }
   } catch (e) {
     failed++;

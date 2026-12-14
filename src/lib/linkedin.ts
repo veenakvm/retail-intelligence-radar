@@ -16,3 +16,15 @@ export function nameFromLinkedIn(url: string): string {
   if (parts.length < 2 || parts.length > 5) return '';
   return parts.map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' ');
 }
+
+/** A LinkedIn people search for this person (opens in the viewer's own LinkedIn; nothing is read by the app). */
+export function linkedInSearchUrl(name: string, company: string): string {
+  return `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${name} ${company}`.trim())}`;
+}
+
+/** Where a contact is based, from the saved location: 'india', 'abroad' or 'unknown'. */
+export function basedIn(location: string | undefined | null): 'india' | 'abroad' | 'unknown' {
+  const l = (location ?? '').trim();
+  if (!l) return 'unknown';
+  return /\b(india|bengaluru|bangalore|mumbai|delhi|new delhi|gurugram|gurgaon|noida|hyderabad|chennai|pune|kolkata|ahmedabad|jaipur|kochi|thiruvananthapuram|coimbatore|chandigarh|indore|lucknow|thane|navi mumbai)\b/i.test(l) ? 'india' : 'abroad';
+}

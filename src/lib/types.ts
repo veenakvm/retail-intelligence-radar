@@ -119,6 +119,7 @@ export interface Contact {
   email: string;
   phone: string;
   linkedin_url: string;
+  location?: string;
   notes: string;
   source: string;
   apollo_id?: string | null;

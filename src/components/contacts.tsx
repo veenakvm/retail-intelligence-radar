@@ -4,14 +4,14 @@ import { supabase } from '../lib/supabase';
 import type { Contact } from '../lib/types';
 import { ErrorNote } from './ui';
 import { IcpBadge } from './peopleFinder';
-import { cleanLinkedIn, nameFromLinkedIn } from '../lib/linkedin';
+import { cleanLinkedIn, linkedInSearchUrl, nameFromLinkedIn } from '../lib/linkedin';
 
-export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source'> & {
+export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source' | 'location'> & {
   opportunity_id: string | null;
 };
 
 export const emptyContact = (company = '', opportunity_id: string | null = null): ContactDraft => ({
-  company, opportunity_id, full_name: '', role: '', email: '', phone: '', linkedin_url: '', notes: '', source: '',
+  company, opportunity_id, full_name: '', role: '', email: '', phone: '', linkedin_url: '', location: '', notes: '', source: '',
 });
 
 const normaliseLinkedIn = cleanLinkedIn;
@@ -37,7 +37,8 @@ export function ContactForm({
     setErr('');
     if (f.email && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErr('That email address does not look right.');
     setSaving(true);
-    const row = { ...f, company: f.company.trim(), full_name: f.full_name.trim(), email: f.email.trim(), linkedin_url: normaliseLinkedIn(f.linkedin_url) };
+    const row = { ...f, company: f.company.trim(), full_name: f.full_name.trim(), email: f.email.trim(), linkedin_url: normaliseLinkedIn(f.linkedin_url), location: (f.location ?? '').trim() };
+    if (!row.location && !initial.location) delete (row as { location?: string }).location;   // saves even before migration 023
     const q = contactId
       ? supabase.from('contacts').update(row).eq('id', contactId).select().single()
       : supabase.from('contacts').insert(row).select().single();
@@ -62,6 +63,7 @@ export function ContactForm({
         <div><label className="label">Email</label><input className="field" type="email" value={f.email} onChange={set('email')} placeholder="name@company.com" /></div>
         <div><label className="label">Phone</label><input className="field" type="tel" value={f.phone} onChange={set('phone')} placeholder="+91 98450 12345" /></div>
         <div className="sm:col-span-2"><label className="label">LinkedIn profile</label><input className="field" value={f.linkedin_url} onChange={e => { const v = e.target.value; setF({ ...f, linkedin_url: v, full_name: f.full_name || nameFromLinkedIn(v) }); }} placeholder="Paste the profile link: linkedin.com/in/…" /></div>
+        <div className="sm:col-span-2"><label className="label">Based in</label><input className="field" value={f.location ?? ''} onChange={set('location')} placeholder="City, country, e.g. Bengaluru, India" /></div>
         <div className="sm:col-span-2"><label className="label">How we found them</label><input className="field" value={f.source} onChange={set('source')} placeholder="e.g. Speaker at Retail Tech Summit, referral from …" /></div>
         <div className="sm:col-span-2"><label className="label">Notes</label><textarea className="field min-h-[70px]" value={f.notes} onChange={set('notes')} /></div>
       </div>
@@ -106,13 +108,19 @@ export function ContactCard({ contact, onEdit, onDelete, showCompany, isPrimary,
           {onDelete && <button className={`${icon} hover:text-red-600`} onClick={onDelete} title="Delete contact" aria-label={`Delete ${contact.full_name}`}><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>
       </div>
-      {(contact.email || contact.phone || contact.linkedin_url) && (
+      {(
         <div className="mt-2 space-y-0.5 border-t border-line pt-2">
+          {contact.location && <div className="text-[11px] text-gray-500">Based in {contact.location}</div>}
           {contact.email && <a className={link} href={`mailto:${contact.email}`}><Mail className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{contact.email}</span></a>}
           {contact.phone && <a className={link} href={`tel:${contact.phone.replace(/\s+/g, '')}`}><Phone className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{contact.phone}</span></a>}
           {contact.linkedin_url && (
             <a className={link} href={contact.linkedin_url} target="_blank" rel="noreferrer">
               <Linkedin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{contact.linkedin_url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+            </a>
+          )}
+          {!contact.linkedin_url && (
+            <a className={link} href={linkedInSearchUrl(contact.full_name, contact.company)} target="_blank" rel="noreferrer" title="Opens a LinkedIn people search in your own LinkedIn">
+              <Linkedin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">Find on LinkedIn</span>
             </a>
           )}
         </div>
