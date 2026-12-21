@@ -14,6 +14,10 @@ on:
         type: boolean
         required: false
         default: false
+      news_window:
+        description: 'How far back to search the news (2d daily; e.g. 14d for a one-off rebuild)'
+        required: false
+        default: ''
       rescore_qa:
         description: 'Add the QA angle to the last 30 days of relevant articles (one-off, after migration 024)'
         type: boolean
@@ -45,6 +49,7 @@ jobs:
           SOURCES: ${{ inputs.sources }}
           RESCORE: ${{ inputs.rescore }}
           RESCORE_QA: ${{ inputs.rescore_qa }}
+          NEWS_WINDOW: ${{ inputs.news_window }}
       # New pipeline accounts: find the key people (decision maker, engineering and QA buyers, champions) by web search.
       - name: Find key people at new pipeline accounts
         if: ${{ !inputs.rescore && !inputs.rescore_qa }}

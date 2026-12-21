@@ -196,7 +196,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
             {loading ? (
               <tr><td colSpan={7}><Spinner /></td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={7}><Empty>{onlySelected ? 'None of your selected articles are left.' : 'No matching signals.'}</Empty></td></tr>
+              <tr><td colSpan={7}><Empty>{onlySelected ? 'None of your selected articles are left.' : qaOnly && !showAll ? 'No news with a QA angle for these filters yet. News is being re-checked for QA relevance; untick “Only news with a QA angle” to see everything collected.' : 'No matching signals.'}</Empty></td></tr>
             ) : rows.map(s => (
               <tr key={s.id} className={`${s.relevant === false ? 'opacity-60' : ''} ${selected.has(s.id) ? 'bg-brand-50/40' : ''}`}>
                 <td className="td"><input type="checkbox" className="accent-brand-500" checked={selected.has(s.id)} onChange={() => toggle(s.id)} aria-label={`Select ${s.company || s.title}`} /></td>

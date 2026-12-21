@@ -19,12 +19,19 @@ export const SECTORS = [
   { name: 'Logistics & Delivery', terms: ['last-mile delivery', 'e-commerce logistics', 'delivery app'] },
 ] as const;
 
+// Search terms, weighted to QA / QE buying triggers from the ICP deck (new apps and platforms, replatforming,
+// POS / OMS / omnichannel rollouts, tech leadership, tech centres) plus funding and expansion to find smaller brands.
 export const SIGNALS = [
-  { name: 'Investment', terms: ['raises', 'funding', 'investment', 'IPO'] },
-  { name: 'Expansion', terms: ['new stores', 'expansion', 'opens', 'enters market'] },
-  { name: 'Acquisition', terms: ['acquires', 'acquisition', 'merger', 'stake'] },
-  { name: 'Technology', terms: ['digital transformation', 'AI', 'ERP', 'omnichannel', 'technology partner'] },
+  { name: 'App & platform', terms: ['launches app', 'new app', 'mobile app', 'relaunches website', 'replatform', 'migrates to', 'Shopify', 'Salesforce Commerce Cloud', 'ONDC', 'super app'] },
+  { name: 'Technology', terms: ['digital transformation', 'omnichannel', 'ERP', 'order management', 'POS', 'cloud migration', 'AI', 'technology partner'] },
+  { name: 'Tech leadership', terms: ['appoints CTO', 'chief technology officer', 'chief digital officer', 'head of engineering', 'technology centre', 'capability centre'] },
+  { name: 'Investment', terms: ['raises', 'funding', 'Series A', 'Series B', 'IPO'] },
+  { name: 'Expansion', terms: ['new cities', 'expansion', 'enters market', 'quick commerce'] },
+  { name: 'Acquisition', terms: ['acquires', 'acquisition', 'merger'] },
 ] as const;
+
+/** How far back the news searches go: 2 days for the daily run; NEWS_WINDOW=14d for a one-off rebuild. */
+const WINDOW = /^\d+[dh]$/.test(process.env.NEWS_WINDOW ?? '') ? process.env.NEWS_WINDOW! : '2d';
 
 export const MARKETS = [
   { name: 'India', hl: 'en-IN', gl: 'IN', ceid: 'IN:en', gdeltCountry: 'IN' },
@@ -33,6 +40,15 @@ export const MARKETS = [
 
 /** Extra Google News searches for named organisations and reports. */
 export const EXTRA_GOOGLE_QUERIES = [
+  // QA / QE-specific searches (India and USA).
+  ...(['India', 'USA'] as const).flatMap(market => [
+    { q: '(retailer OR "e-commerce" OR D2C OR "quick commerce" OR marketplace) ("test automation" OR "quality engineering" OR "software testing" OR "QA automation") when:14d', market, label: `QA · Testing in retail (${market})` },
+    { q: '("app outage" OR "app crashed" OR "website crashed" OR "app down" OR "glitch") (sale OR shoppers OR "e-commerce" OR retailer OR "quick commerce") when:7d', market, label: `QA · App outages and glitches (${market})` },
+    { q: '(D2C OR "direct-to-consumer" OR brand OR retailer) ("launches app" OR "launched its app" OR "new website" OR "new app" OR "app launch") when:7d', market, label: `QA · App and website launches (${market})` },
+    { q: '(retailer OR "e-commerce" OR "quick commerce") ("appoints" OR "names" OR "joins as") (CTO OR "chief technology officer" OR "chief digital officer" OR "head of engineering" OR "VP engineering") when:14d', market, label: `QA · New tech leaders (${market})` },
+  ]),
+  { q: '("global capability centre" OR "global capability center" OR GCC OR "technology centre" OR "tech center") (retailer OR retail OR "e-commerce") India when:14d', market: 'India', label: 'QA · Retail tech centres in India' },
+  { q: '(D2C OR "quick commerce" OR "e-commerce" OR "consumer brand") (raises OR funding OR "Series A" OR "Series B") (app OR technology OR platform) when:7d', market: 'India', label: 'Small brands · Funding for app or tech (India)' },
   { q: '"Retailers Association of India" when:7d', market: 'India', label: 'Retailers Association of India (RAI)' },
   { q: '"India Retail Index" OR "RAI retail business survey" when:30d', market: 'India', label: 'RAI retail reports' },
 ];
@@ -58,19 +74,19 @@ export function googleNewsFeeds(): { url: string; query: string }[] {
   for (const m of MARKETS) {
     for (const s of SECTORS) {
       for (const sig of SIGNALS) {
-        const q = `(${s.terms.map(t => `"${t}"`).join(' OR ')}) (${sig.terms.map(t => (t.includes(' ') ? `"${t}"` : t)).join(' OR ')}) when:2d`;
+        const q = `(${s.terms.map(t => `"${t}"`).join(' OR ')}) (${sig.terms.map(t => (t.includes(' ') ? `"${t}"` : t)).join(' OR ')}) when:${WINDOW}`;
         const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${m.hl}&gl=${m.gl}&ceid=${m.ceid}`;
         feeds.push({ url, query: `${m.name} · ${s.name} · ${sig.name}` });
       }
     }
   }
   for (const l of LANGUAGE_QUERIES) {
-    const q = `${l.q} when:2d`;
+    const q = `${l.q} when:${WINDOW}`;
     feeds.push({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${l.lang}&gl=IN&ceid=IN:${l.lang}`, query: `Regional · ${l.name}` });
   }
   for (const x of EXTRA_GOOGLE_QUERIES) {
     const m = MARKETS.find(mk => mk.name === x.market)!;
-    feeds.push({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(x.q)}&hl=${m.hl}&gl=${m.gl}&ceid=${m.ceid}`, query: x.label });
+    feeds.push({ url: `https://news.google.com/rss/search?q=${encodeURIComponent(process.env.NEWS_WINDOW ? x.q.replace(/when:\d+[dh]/, `when:${WINDOW}`) : x.q)}&hl=${m.hl}&gl=${m.gl}&ceid=${m.ceid}`, query: x.label });
   }
   return feeds;
 }
