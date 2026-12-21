@@ -13,16 +13,13 @@ import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 import { PipelineAgencyExportDialog } from '../components/agencyExport';
 import { whoTheyAre } from '../lib/icp';
 import { RETAIL_DIVISIONS } from '../lib/divisions';
+import { TIERS, VERTICALS } from '../lib/verticals';
+import { Category, QaIntelSection, Stars, TierBadge, icpOf, tierRank } from '../components/qaIntel';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
 import { AddToCampaignDialog } from '../components/campaignAdd';
 import { FocusSourceCards, countBy } from '../components/focusCards';
 import { DATES, FOCUS, SOURCES, focusOf, focusRank, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
 
-const PRIORITY_STYLE: Record<string, string> = {
-  High: 'bg-red-50 text-red-700',
-  Medium: 'bg-amber-50 text-amber-700',
-  Low: 'bg-gray-100 text-gray-600',
-};
 const STAGE_ACCENT: Record<string, string> = {
   Research: 'bg-gray-400',
   'To validate': 'bg-amber-400',
@@ -80,19 +77,20 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   const [q, setQ] = useState('');
   const [me, setMe] = useState<string | null>(null);
   // Filters, remembered for each person in this browser.
-  type Filters = { priority: string; owner: string; stage: string; division: string; source: string; focus: string };
-  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '', source: '', focus: '' };
+  type Filters = { priority: string; owner: string; stage: string; division: string; source: string; focus: string; tier: string; vertical: string };
+  const noFilters: Filters = { priority: '', owner: '', stage: '', division: '', source: '', focus: '', tier: '', vertical: '' };
   const [filters, setFilters] = useState<Filters>(noFilters);
   useEffect(() => {
     if (!me) return;
-    try { const v = JSON.parse(localStorage.getItem(`pipelineFilters:${me}`) || 'null'); if (v && typeof v === 'object') setFilters({ ...noFilters, ...v }); } catch { /* ignore */ }
+    try { const v = JSON.parse(localStorage.getItem(`pipelineFilters:${me}`) || 'null'); if (v && typeof v === 'object') setFilters({ ...noFilters, ...v, priority: '', division: '' }); } catch { /* ignore */ }
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
   const setFilter = (k: keyof Filters, v: string) => {
     const next = { ...filters, [k]: v };
     setFilters(next);
     try { if (me) localStorage.setItem(`pipelineFilters:${me}`, JSON.stringify(next)); } catch { /* private mode */ }
   };
-  const filtered = !!(filters.priority || filters.owner || filters.stage || filters.division || filters.source || filters.focus || q);
+  const filtered = !!(filters.tier || filters.vertical || filters.owner || filters.stage || filters.source || filters.focus || q);
+  const [moreCols, setMoreCols] = useState(false);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -125,15 +123,15 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   }, []);
 
   const rows = useMemo(() => (data ?? []).filter(o =>
-    (!filters.priority || o.priority === filters.priority) &&
+    (!filters.tier || (filters.tier === ':none' ? !icpOf(o).tier : icpOf(o).tier?.name === filters.tier)) &&
+    (!filters.vertical || (filters.vertical.includes('|') ? `${o.vertical}|${o.subcategory}` === filters.vertical : o.vertical === filters.vertical)) &&
     (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
     (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
-    (!filters.division || (filters.division === 'clients' ? o.account_type === 'Existing client' : (o.retail_division ?? '') === filters.division)) &&
     (!filters.source || sourceOf(o) === filters.source) &&
     (!filters.focus || (filters.focus === ':any' ? !!focusOf(o.focus) : filters.focus === ':due' ? followUpDue(o) : o.focus === filters.focus)) &&
     (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
-    // Must win first, then Hot lead, Must close; the rest by last update.
-    .sort((a, b) => focusRank(a.focus) - focusRank(b.focus)), [data, filters, me, q]);
+    // Must win first, then Hot lead, Must close; then Top Target, Tier 2…; then the sales rating.
+    .sort((a, b) => focusRank(a.focus) - focusRank(b.focus) || tierRank(a) - tierRank(b) || (b.sales_rating ?? 0) - (a.sales_rating ?? 0)), [data, filters, me, q]);
 
   const memberName = (id: string | null) => {
     const m = team.data?.find(t => t.user_id === id);
@@ -154,8 +152,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   };
 
   const exportCsv = () => downloadCsv(`opportunity-pipeline-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Focus', 'Source', 'Next follow-up', 'Expected close', 'Last contacted', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
-    rows.map(o => [o.company, o.focus ?? '', sourceOf(o), o.next_followup_date ?? '', o.expected_close_date ?? '', o.last_contacted_date ?? '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
+    ['Company', 'ICP tier', 'ICP score (of 50)', 'Category', 'Sub-category', 'Why they may need QA now', 'Sales rating', 'Focus', 'Source', 'Next follow-up', 'Expected close', 'Last contacted', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
+    rows.map(o => [o.company, icpOf(o).tier?.name ?? '', icpOf(o).score ?? '', o.vertical ?? '', o.subcategory ?? '', o.qa_reason ?? '', o.sales_rating ?? '', o.focus ?? '', sourceOf(o), o.next_followup_date ?? '', o.expected_close_date ?? '', o.last_contacted_date ?? '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
 
   const open = rows.find(o => o.id === openId) ?? (data ?? []).find(o => o.id === openId);
   const closing = (data ?? []).find(o => o.id === closingId);
@@ -163,7 +161,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
   return (
     <>
-      <PageHeader eyebrow="02 · Build the pipeline" title={<>Opportunity Pipeline <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
+      <PageHeader eyebrow="Pipeline" title={<>Opportunity Pipeline <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
         sub={data ? `${data.filter(o => o.stage !== 'Closed').length} open · ${data.filter(o => o.stage !== 'Closed' && o.priority === 'High').length} high priority · ${data.filter(o => o.account_type === 'Existing client').length} existing clients · ${data.reduce((t, o) => t + (o.contacts?.length ?? 0), 0)} contacts` : 'Shared with the whole team.'}
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>
@@ -181,11 +179,14 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
       <FocusLegend />
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <input className="field min-w-[200px] flex-1" value={q} onChange={e => setQ(e.target.value)} placeholder="Search account, trigger, notes…" />
-        <select className="field w-auto py-1.5 text-xs" value={filters.priority} onChange={e => setFilter('priority', e.target.value)} aria-label="Priority and score">
-          <option value="">All scores</option>
-          <option value="High">High priority (score 51+)</option>
-          <option value="Medium">Medium (score 30–50)</option>
-          <option value="Low">Low (score 29 and below)</option>
+        <select className="field w-auto py-1.5 text-xs" value={filters.tier} onChange={e => setFilter('tier', e.target.value)} aria-label="ICP tier">
+          <option value="">All tiers</option>
+          {TIERS.map(t => <option key={t.name} value={t.name}>{t.name} ({t.meaning.split(':')[0]})</option>)}
+          <option value=":none">Not researched yet</option>
+        </select>
+        <select className="field w-auto max-w-[220px] py-1.5 text-xs" value={filters.vertical} onChange={e => setFilter('vertical', e.target.value)} aria-label="Category">
+          <option value="">All categories</option>
+          {VERTICALS.map(v => <optgroup key={v.name} label={v.name}><option value={v.name}>All {v.name}</option>{v.subcategories.map(sc => <option key={sc} value={`${v.name}|${sc}`}>{sc}</option>)}</optgroup>)}
         </select>
         <select className="field w-auto py-1.5 text-xs" value={filters.owner} onChange={e => setFilter('owner', e.target.value)} aria-label="Owner">
           <option value="">All owners</option>
@@ -197,11 +198,6 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="">All stages</option>
           <option value="open">All open (not closed)</option>
           {STAGES.map(st => <option key={st} value={st}>{st}</option>)}
-        </select>
-        <select className="field w-auto py-1.5 text-xs" value={filters.division} onChange={e => setFilter('division', e.target.value)} aria-label="Retail division">
-          <option value="">All divisions</option>
-          <option value="clients">Existing clients only</option>
-          {RETAIL_DIVISIONS.map(d => <option key={d} value={d}>{d}</option>)}
         </select>
         <select className="field w-auto py-1.5 text-xs" value={filters.focus} onChange={e => setFilter('focus', e.target.value)} aria-label="Focus">
           <option value="">All focus</option>
@@ -290,12 +286,13 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                           <span className="flex shrink-0 gap-1">
                             {o.closed_outcome && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.closed_outcome === 'won' ? 'bg-teal-50 text-teal-700' : 'bg-red-50 text-red-700'}`}>{o.closed_outcome === 'won' ? 'Won' : 'Lost'}</span>}
                             {o.auto_created && <span className="flex items-center gap-0.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-600" title="Added automatically from a high-fit signal"><Sparkles className="h-2.5 w-2.5" />Auto</span>}
-                            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${PRIORITY_STYLE[o.priority]}`}>{o.priority}</span>
+                            <TierBadge o={o} />
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-1"><FocusBadge v={o.focus} /><SourceBadge o={o} /></div>
+                        <Category o={o} />
+                        <div className="mt-1 flex flex-wrap items-center gap-1"><FocusBadge v={o.focus} /><SourceBadge o={o} />{o.sales_rating ? <Stars value={o.sales_rating} size="h-3 w-3" /> : null}</div>
                         {(o.next_followup_date || o.expected_close_date) && <p className="mt-1 text-[10px] text-gray-500">{o.next_followup_date && <span className={followUpDue(o) ? 'font-semibold text-red-600' : ''}>Follow up {fmtDay(o.next_followup_date)}</span>}{o.next_followup_date && o.expected_close_date && ' · '}{o.expected_close_date && <>Close {fmtDay(o.expected_close_date)}</>}</p>}
-                        {o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
+                        {o.qa_reason ? <p className="mt-1 line-clamp-3 text-[11px] text-gray-700"><b className="text-brand-600">QA:</b> {o.qa_reason}</p> : o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
                         {o.next_action && <p className="mt-2 line-clamp-2 text-[11px] text-gray-500"><span className="font-semibold text-gray-600">Next:</span> {o.next_action}</p>}
                         {o.poc && <PocLine poc={o.poc} />}
                         <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} max={2} onMore={() => setOpenId(o.id)} />
@@ -314,15 +311,17 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[2500px]">
+          <div className="flex justify-end border-b border-line px-3 py-1.5"><label className="flex items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" className="accent-brand-500" checked={moreCols} onChange={e => setMoreCols(e.target.checked)} /> Show all columns (dates, revenue, locations, priority…)</label></div>
+          <table className={`w-full ${moreCols ? 'min-w-[3100px]' : 'min-w-[1400px]'}`}>
             <thead>
               <tr>
                 <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
                   checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
                   onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
-                <th className="th">Account</th><th className="th">Focus</th><th className="th">Source</th>{DATES.map(d => <th key={d.key} className="th" title={d.hint}>{d.label}</th>)}<th className="th">Retail division</th><th className="th">Trigger / hypothesis</th><th className="th">Point of contact</th>
+                <th className="th">Account · category</th><th className="th">ICP tier</th><th className="th">Why they may need QA now</th><th className="th">Sales rating</th><th className="th">Focus</th><th className="th">Key people</th><th className="th">Stage</th><th className="th">Owner</th><th className="th" title={DATES[0].hint}>{DATES[0].label}</th>
+                {moreCols && <><th className="th">Source</th>{DATES.slice(1).map(d => <th key={d.key} className="th" title={d.hint}>{d.label}</th>)}<th className="th">Retail division</th><th className="th">Trigger / hypothesis</th>
                 <th className="th">Annual revenue</th><th className="th">Employees</th><th className="th">Headquarters · locations</th><th className="th">GCC</th><th className="th">Hiring for QA</th>
-                <th className="th">Priority</th><th className="th">Stage</th><th className="th">Owner</th><th className="th">Next action</th>
+                <th className="th">Priority</th><th className="th">Next action</th></>}
               </tr>
             </thead>
             <tbody>
@@ -333,17 +332,24 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                     <button className="text-left font-bold hover:text-brand-600" onClick={() => setOpenId(o.id)}>{o.company}</button>
                     {o.account_type === 'Existing client' && <div className="mt-0.5"><span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Existing client</span></div>}
                     {o.company_website && <a href={o.company_website.startsWith('http') ? o.company_website : `https://${o.company_website}`} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-brand-600 hover:underline">{o.company_website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>}
-                    <div className="text-[11px] text-gray-500">Updated {formatDate(o.updated_at)}</div>
+                    <Category o={o} />
                   </td>
-                  <td className="td"><FocusSelect className="w-[200px]" value={o.focus} onChange={v => update(o.id, { focus: v }, v ? `${o.company}: ${v}` : 'Focus cleared')} /></td>
-                  <td className="td"><SourceBadge o={o} /></td>
-                  {DATES.map(d => <td key={d.key} className="td"><DateInput value={o[d.key]} due={d.key === 'next_followup_date' && followUpDue(o)} onChange={v => update(o.id, { [d.key]: v } as Partial<Opportunity>, `${d.label} ${v ? 'set' : 'cleared'}`)} /></td>)}
-                  <td className="td text-xs">{o.retail_division || <Dash o={o} />}</td>
-                  <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
+                  <td className="td"><TierBadge o={o} /></td>
+                  <td className="td max-w-[320px] text-xs">{o.qa_reason || <span className="text-gray-400">{o.qa_checked_at ? 'No QA evidence found' : '—'}</span>}</td>
+                  <td className="td"><Stars value={o.sales_rating} onChange={v => update(o.id, { sales_rating: v }, v ? `${o.company}: rated ${v} of 5` : 'Rating cleared')} /></td>
+                  <td className="td"><FocusSelect className="w-[170px]" value={o.focus} onChange={v => update(o.id, { focus: v }, v ? `${o.company}: ${v}` : 'Focus cleared')} /></td>
                   <td className="td min-w-[170px]">
                     {o.poc && <PocLine poc={o.poc} />}
                     <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} onMore={() => setOpenId(o.id)} />
                   </td>
+                  <td className="td"><StageSelect value={o.stage} onChange={v => update(o.id, { stage: v }, 'Stage updated')} /></td>
+                  <td className="td"><OwnerSelect team={team.data ?? []} value={o.owner_id} onChange={v => update(o.id, { owner_id: v }, 'Owner updated')} /></td>
+                  <td className="td"><DateInput value={o[DATES[0].key]} due={followUpDue(o)} onChange={v => update(o.id, { [DATES[0].key]: v } as Partial<Opportunity>, `${DATES[0].label} ${v ? 'set' : 'cleared'}`)} /></td>
+                  {moreCols && <>
+                  <td className="td"><SourceBadge o={o} /></td>
+                  {DATES.slice(1).map(d => <td key={d.key} className="td"><DateInput value={o[d.key]} onChange={v => update(o.id, { [d.key]: v } as Partial<Opportunity>, `${d.label} ${v ? 'set' : 'cleared'}`)} /></td>)}
+                  <td className="td text-xs">{o.retail_division || <Dash o={o} />}</td>
+                  <td className="td max-w-[280px]">{o.trigger}{o.fit && <div className="mt-1 text-[11px] text-gray-500">Fit: {o.fit}</div>}</td>
                   <td className="td max-w-[160px] text-xs">{o.annual_revenue || <Dash o={o} />}</td>
                   <td className="td max-w-[130px] text-xs">{o.employee_size || <Dash o={o} />}</td>
                   <td className="td max-w-[230px] text-xs">{o.headquarters ? <b className="font-semibold">{o.headquarters}</b> : <Dash o={o} />}{o.locations && <LocationList text={o.locations} />}</td>
@@ -351,9 +357,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   <td className="td text-xs">{o.hiring_qa ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.hiring_qa === 'Yes' ? 'bg-teal-50 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>{o.hiring_qa}</span> : <Dash o={o} />}</td>
                   <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} />
                     {scoreOf(o) != null && <div className="mt-1 text-[10px] text-gray-500" title="Priority is set from the fit score: 51+ High, 30–50 Medium, 29 and below Low">Fit score {scoreOf(o)}</div>}</td>
-                  <td className="td"><StageSelect value={o.stage} onChange={v => update(o.id, { stage: v }, 'Stage updated')} /></td>
-                  <td className="td"><OwnerSelect team={team.data ?? []} value={o.owner_id} onChange={v => update(o.id, { owner_id: v }, 'Owner updated')} /></td>
                   <td className="td max-w-[220px]">{o.next_action || '—'}</td>
+                  </>}
                 </tr>
               ))}
             </tbody>
@@ -519,6 +524,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
           contact={opp.poc ? { name: opp.poc.full_name, role: opp.poc.role, email: opp.poc.email } : null}
           onClose={() => setOutreach(false)} />
       )}
+      <QaIntelSection o={opp} onRate={onUpdate} />
       <div className="mb-4 grid grid-cols-3 gap-2">
         <div><label className="label">Stage</label><StageSelect value={opp.stage} onChange={v => onUpdate({ stage: v }, 'Stage updated')} /></div>
         <div><label className="label">Priority</label><PrioritySelect value={opp.priority} onChange={v => onUpdate({ priority: v }, 'Priority updated')} /></div>

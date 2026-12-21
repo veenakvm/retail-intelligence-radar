@@ -33,6 +33,7 @@ const Classification = z.object({
   signal_type: z.enum(SIGNALS),
   summary: z.string(),
   business_implication: z.string(),
+  qa_angle: z.string(),
   fit_area: z.enum(['None', ...SERVICE_LINE_NAMES] as [string, ...string[]]),
   fit_score: z.number().int().min(0).max(100),
   score_reason: z.string(),
@@ -60,7 +61,7 @@ const RESULT_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['index', 'relevant', 'company', 'country', 'sector', 'signal_type', 'summary', 'business_implication',
+        required: ['index', 'relevant', 'company', 'country', 'sector', 'signal_type', 'summary', 'business_implication', 'qa_angle',
           'fit_area', 'fit_score', 'score_reason', 'score_improvement', 'investor', 'amount', 'currency', 'deal_status', 'confidence', 'people', 'ratings'],
         properties: {
           index: { type: 'integer' },
@@ -71,6 +72,7 @@ const RESULT_SCHEMA = {
           signal_type: { type: 'string', enum: [...SIGNALS] },
           summary: str,
           business_implication: str,
+          qa_angle: str,
           fit_area: { type: 'string', enum: [...SERVICE_LINE_NAMES, 'None'] },
           fit_score: { type: 'integer' },
           score_reason: str,
@@ -98,10 +100,11 @@ For each article, using only the headline, snippet and publisher you are given:
 - company: the main company the event is about; "" if unclear.
 - summary: one short factual sentence (under 30 words) stating only what the article reports.
 - business_implication: one sentence on what the event may require operationally (systems, rollouts, integrations). This is an inference; phrase it with "may" or "could".
+- qa_angle: one sentence naming the specific software quality-engineering or testing need this event creates for the company, e.g. "New mobile app and storefront launch: every release needs regression across web, Android and iOS", "Moving to a new order-management platform: integration and regression testing across stores and online", "Hiring QA automation engineers: a capacity gap in testing". Qualifying events: a new app, website, storefront or platform; replatforming or migration; POS, OMS, ERP or omnichannel rollouts; quick-commerce or new-city launches that change the app; festive or peak-sale readiness; a new CTO, VP Engineering or Head of QE; AI or digital-transformation programmes; DevOps or cloud migration; QA hiring; app outages or customer complaints about the app; acquisitions that merge platforms. "" when the event has no clear software or QA consequence: store openings, funding, revenue or market expansion with no technology mentioned do NOT qualify on their own.
 - fit_area: the single best-matching AlgoShack service line from this list, or "None" if not relevant:
 ${SERVICE_LINES.map(l => `  - ${l.name}: ${l.summary} Typical signals: ${l.signals.join('; ')}.`).join('\n')}
 - ratings: for a relevant article, rate each scoring parameter listed at the end 0-10 from the text (10 = strongly present); use null when the text says nothing about it. [] if not relevant.
-- fit_score: 0-100 overall; it is recalculated from your ratings with the team's weights, so make the ratings carefully. 0 if not relevant.
+- fit_score: 0-100 overall, capped at 29 when qa_angle is ""; it is recalculated from your ratings with the team's weights, so make the ratings carefully. 0 if not relevant.
 - score_reason: one short sentence naming the 2-3 factors that most drove the score, both positive and negative, e.g. "Named jewellery chain announcing 50 stores (POS and inventory rollout likely); no technology partner mentioned." "" if not relevant.
 - score_improvement: one short sentence, written as an action for the business-development team, saying what evidence or step would raise the score or strengthen the lead, e.g. "Confirm which POS/ERP platform they use and whether a vendor has been selected; identify the CIO or head of retail technology." Be specific to this event. "" if not relevant.
 - investor, amount, currency, deal_status: only when stated in the text; otherwise "" (or null for amount). Never estimate amounts. amount is the number in the stated currency's units (e.g. 25000000 for "$25 million", 1500000000 for "Rs 150 crore").
@@ -151,7 +154,10 @@ async function classifyBatch(batch: ArticleToClassify[]): Promise<Map<string, Cl
     if (!article) continue;
     const ratings = ratingsFromList(r.ratings, PARAMS);
     const weighted = r.relevant ? weightedScore(ratings, PARAMS) : 0;
-    out.set(article.id, { ...r, ratings: undefined, param_ratings: r.relevant && Object.keys(ratings).length ? ratings : null, fit_score: weighted ?? Math.max(0, Math.min(100, r.fit_score)) } as Classification);
+    // QA/QE-specific: news with no software or testing consequence stays Low (29 or below) and never enters the pipeline automatically.
+    const raw = weighted ?? Math.max(0, Math.min(100, r.fit_score));
+    const qaAngle = r.relevant ? r.qa_angle.trim() : '';
+    out.set(article.id, { ...r, qa_angle: qaAngle, ratings: undefined, param_ratings: r.relevant && Object.keys(ratings).length ? ratings : null, fit_score: qaAngle ? raw : Math.min(raw, 29) } as Classification);
   }
   return out;
 }

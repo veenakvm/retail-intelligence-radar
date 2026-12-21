@@ -208,7 +208,7 @@ export default function WeeklyReport() {
   return (
     <>
       <div className="print:hidden">
-        <PageHeader eyebrow="04 · Report and review" title="Weekly Report"
+        <PageHeader eyebrow="Report" title="Weekly Report"
           sub="Each person fills in their own week; anyone can then generate the consolidated team report and download it as a PDF. The consolidated report keeps every week in the report repository, with the overall total till date."
           actions={<>
             <select className="field py-1.5 text-xs" value={week} onChange={e => setWeek(e.target.value)} aria-label="Week">

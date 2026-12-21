@@ -23,6 +23,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
   const [line, setLine] = useState(initialServiceLine ?? '');
   useEffect(() => { if (initialServiceLine) { setLine(initialServiceLine); setPage(0); onFilterApplied?.(); } }, [initialServiceLine, onFilterApplied]);
   const [showAll, setShowAll] = useState(false);
+  const [qaOnly, setQaOnly] = useState(true);
   const [page, setPage] = useState(0);
   const [PAGE, setPageSize] = useState(() => { try { const v = Number(localStorage.getItem('feedPageSize')); return PAGE_SIZES.includes(v) ? v : 50; } catch { return 50; } });
   const [outreachFor, setOutreachFor] = useState<Signal | null>(null);
@@ -55,11 +56,12 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
     let query = supabase.from('signals').select('*');
     query = applyFilters(query);
     return query.order('published_at', { ascending: false, nullsFirst: false }).range(page * PAGE, page * PAGE + PAGE);
-  }, [search, country, sector, kind, line, days, minFit, showAll, page, PAGE, onlySelected, onlySelected ? selected.size : 0]);
+  }, [search, country, sector, kind, line, days, minFit, showAll, qaOnly, page, PAGE, onlySelected, onlySelected ? selected.size : 0]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function applyFilters<Q extends { eq: any; in: any; gte: any; textSearch: any }>(query: Q): Q {
     if (!showAll) query = query.eq('relevant', true);
+    if (qaOnly && !showAll) query = (query as unknown as { not: (c: string, o: string, v: null) => Q }).not('qa_angle', 'is', null);
     if (country) query = query.eq('country', country);
     if (sector) query = query.eq('sector', sector);
     if (kind === 'money') query = query.in('signal_type', ['Investment', 'Acquisition']);
@@ -83,7 +85,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
       if ((part ?? []).length < 1000) break;
     }
     return { data: { articles: count ?? 0, companies: names.size }, error: null };
-  }, [search, country, sector, kind, line, days, minFit, showAll]);
+  }, [search, country, sector, kind, line, days, minFit, showAll, qaOnly]);
 
   const rows = onlySelected ? (data ?? []) : (data ?? []).slice(0, PAGE);
   const hasMore = (data ?? []).length > PAGE;
@@ -112,13 +114,13 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
   };
   const exportCsv = () => exportRows(rows, 'retail-signals');
   const exportRows = (list: Signal[], name: string) => downloadCsv(`${name}-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Published', 'Company', 'Market', 'Sector', 'Signal', 'Headline', 'Summary', 'Implication (AI)', 'Fit area (AI)', 'Fit score', 'Why this score (AI)', 'To improve the score (AI)', 'Investor', 'Amount', 'Currency', 'Publisher', 'Source', 'URL'],
-    list.map(s => [s.published_at?.slice(0, 10), s.company, s.country, s.sector, s.signal_type, s.title, s.summary, s.business_implication, s.fit_area, s.fit_score, s.score_reason, s.score_improvement, s.investor, s.amount, s.currency, s.publisher, SOURCE_LABELS[s.source_type], s.url]));
+    ['Published', 'Company', 'Market', 'Sector', 'Signal', 'Headline', 'Summary', 'Why it matters for QA (AI)', 'Implication (AI)', 'Fit area (AI)', 'Fit score', 'Why this score (AI)', 'To improve the score (AI)', 'Investor', 'Amount', 'Currency', 'Publisher', 'Source', 'URL'],
+    list.map(s => [s.published_at?.slice(0, 10), s.company, s.country, s.sector, s.signal_type, s.title, s.summary, s.qa_angle ?? '', s.business_implication, s.fit_area, s.fit_score, s.score_reason, s.score_improvement, s.investor, s.amount, s.currency, s.publisher, SOURCE_LABELS[s.source_type], s.url]));
 
   return (
     <>
-      <PageHeader eyebrow="01 · Catch the signal" title="Intelligence Radar"
-        sub="Every article the daily collector found, classified by market, sector and signal type. Click a headline to open the source."
+      <PageHeader eyebrow="Intelligence Radar" title="QA / QE signals"
+        sub="Retail and digital-commerce news that creates a quality-engineering or testing need: new apps and platforms, replatforming, POS and omnichannel rollouts, tech leadership changes, QA hiring. Business news with no QA angle is hidden unless you untick the box."
         actions={<button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>} />
 
       <div className="card mb-3 p-3">
@@ -145,6 +147,10 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
           <select className="field w-auto" value={minFit} onChange={e => reset(setMinFit)(e.target.value)} aria-label="Minimum fit">
             <option value="0">Any fit score</option><option value="60">Fit 60+</option><option value="80">Fit 80+</option>
           </select>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+            <input type="checkbox" className="accent-brand-500" checked={qaOnly} onChange={e => reset(setQaOnly)(e.target.checked)} />
+            Only news with a QA angle
+          </label>
           <label className="flex items-center gap-1.5 text-xs text-gray-600">
             <input type="checkbox" className="accent-brand-500" checked={showAll} onChange={e => reset(setShowAll)(e.target.checked)} />
             Include filtered-out articles
@@ -181,7 +187,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
               <th className="th">Company / development</th>
               <th className="th">Market / sector</th>
               <th className="th">Signal</th>
-              <th className="th">Possible business implication <span className="normal-case font-normal">(AI)</span></th>
+              <th className="th">Why it matters for QA <span className="normal-case font-normal">(AI)</span></th>
               <th className="th">Fit score, service line, reason &amp; how to improve <span className="normal-case font-normal">(AI)</span></th>
               <th className="th"></th>
             </tr>
@@ -207,7 +213,7 @@ export default function Feed({ initialServiceLine, onFilterApplied }: { initialS
                   <SignalBadge type={s.relevant === false ? 'Not relevant' : s.signal_type} />
                   {s.investor && <div className="mt-1 text-[11px]">{s.signal_type === 'Acquisition' ? 'Acquirer' : 'Investor'}: {s.investor}</div>}
                 </td>
-                <td className="td max-w-[260px] text-gray-700">{s.business_implication || '—'}</td>
+                <td className="td max-w-[280px]">{s.qa_angle ? <span className="font-medium text-gray-800">{s.qa_angle}</span> : <span className="text-gray-400">{s.business_implication ? `No QA angle. ${s.business_implication}` : '—'}</span>}</td>
                 <td className="td min-w-[260px] max-w-[340px]">
                   <div className="flex flex-wrap items-center gap-1.5"><FitScore score={s.fit_score} /><ServiceLineChip label={s.fit_area} /></div>
                   <ScoreExplanation reason={s.score_reason} improvement={s.score_improvement} />

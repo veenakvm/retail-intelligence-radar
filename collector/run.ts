@@ -80,7 +80,16 @@ async function main() {
     const since = new Date(Date.now() - 7 * 86400000).toISOString();
     // RESCORE=1: re-classify recent relevant articles that have no score explanation yet.
     const rescore = process.env.RESCORE === '1' || process.env.RESCORE === 'true';
-    const { data: pending } = rescore
+    // RESCORE_QA=1: re-classify the last 30 days of relevant articles that have no QA angle yet (after migration 024).
+    const rescoreQa = process.env.RESCORE_QA === '1' || process.env.RESCORE_QA === 'true';
+    const { data: pending } = rescoreQa
+      ? await db.from('signals')
+          .select('id, title, publisher, snippet, source_type, published_at')
+          .eq('relevant', true).is('qa_angle', null)
+          .gte('published_at', new Date(Date.now() - 30 * 86400000).toISOString())
+          .order('published_at', { ascending: false, nullsFirst: false })
+          .limit(Number(process.env.RESCORE_LIMIT || 600))
+      : rescore
       ? await db.from('signals')
           .select('id, title, publisher, snippet, source_type, published_at')
           .eq('relevant', true).is('score_reason', null)
@@ -95,7 +104,7 @@ async function main() {
     if (rescore) console.log(`Re-scoring ${pending?.length ?? 0} relevant articles without a score explanation`);
     // Free pre-filter: obvious market noise never reaches the AI.
     const NOISE = /\b(share price|shares (rise|fall|jump|slump|surge|drop)|stock (price|market)|sensex|nifty|target price|buy or sell|stocks? to (buy|watch)|horoscope|gold rate|gold price|silver rate|petrol price|weather|cricket|ipl|box office|recipe)\b/i;
-    const noise = rescore ? [] : (pending ?? []).filter(a => NOISE.test(a.title));
+    const noise = rescore || rescoreQa ? [] : (pending ?? []).filter(a => NOISE.test(a.title));
     if (noise.length) {
       const ids = noise.map(a => a.id);
       for (let i = 0; i < ids.length; i += 100) {
@@ -107,6 +116,7 @@ async function main() {
     let hasReasonColumns = true;
     let hasPeopleColumn = true;
     let hasRatingsColumn = true;
+    let hasQaAngle = true;
     useParameters(await loadParameters(db));
     let peopleFound = 0;
     let results: Awaited<ReturnType<typeof classifyAll>>['results'] = new Map();
@@ -121,7 +131,7 @@ async function main() {
     errors.push(...classifyErrors.map(e => 'classify: ' + e));
     const now = new Date().toISOString();
     for (const [id, c] of results) {
-      const { index: _index, score_reason, score_improvement, people, ratings: _ratings, param_ratings, ...fields } = c;
+      const { index: _index, score_reason, score_improvement, people, ratings: _ratings, param_ratings, qa_angle, ...fields } = c;
       const reasons = hasReasonColumns ? { score_reason: score_reason || null, score_improvement: score_improvement || null } : {};
       const named = (people ?? []).filter(p => p.name.trim().split(/\s+/).length >= 2).map(p => ({ name: p.name.trim(), title: p.title.trim() }));
       if (hasPeopleColumn) peopleFound += named.length;
@@ -130,6 +140,7 @@ async function main() {
         ...reasons,
         ...(hasPeopleColumn ? { people: named.length ? named : null } : {}),
         ...(hasRatingsColumn ? { param_ratings: param_ratings ?? null } : {}),
+        ...(hasQaAngle ? { qa_angle: qa_angle || null } : {}),
         investor: fields.investor || null,
         currency: fields.currency || null,
         deal_status: fields.deal_status || null,
@@ -139,6 +150,12 @@ async function main() {
         classifier_model: MODEL,
       }).eq('id', id);
       let { error } = await update();
+      // Before migration 024 there is no qa_angle column: save the rest.
+      if (error && hasQaAngle && /qa_angle/.test(error.message)) {
+        hasQaAngle = false;
+        errors.push('qa_angle column missing: run supabase/migrations/024_qa_intelligence.sql');
+        ({ error } = await update());
+      }
       // Before migration 012 there is no param_ratings column: save the rest.
       if (error && hasRatingsColumn && /param_ratings/.test(error.message)) {
         hasRatingsColumn = false;

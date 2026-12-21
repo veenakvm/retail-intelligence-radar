@@ -109,7 +109,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
 
   return (
     <>
-      <PageHeader eyebrow="02 · Build the pipeline" title={<>Contacts <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
+      <PageHeader eyebrow="Pipeline" title={<>Contacts <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
         sub={data ? `${new Set(data.map(c => c.company.toLowerCase())).size} companies · ${data.filter(c => c.email).length} with email · ${data.filter(c => c.phone).length} with phone · ${data.filter(c => c.linkedin_url).length} with LinkedIn · ${data.filter(c => c.agency_sent_at).length} sent to the agency` : 'People at target accounts.'}
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>

@@ -16,7 +16,7 @@ export default function ServiceLines({ openFeed }: { openFeed: (serviceLine: str
 
   return (
     <>
-      <PageHeader eyebrow="03 · Reach out and win" title="Our product that can help your growth"
+      <PageHeader eyebrow="Admin" title="Our product that can help your growth"
         sub="What AlgoShack offers retailers. Every news item in the Radar is matched to one of these, so use this page to know what to pitch and what to ask." />
       <section className="card mb-4 p-5">
         <h2 className="text-lg font-bold text-[#172338]">algoQA: quality at the speed of AI</h2>

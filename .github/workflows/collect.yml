@@ -14,6 +14,11 @@ on:
         type: boolean
         required: false
         default: false
+      rescore_qa:
+        description: 'Add the QA angle to the last 30 days of relevant articles (one-off, after migration 024)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   collect:
@@ -39,9 +44,10 @@ jobs:
           AUTO_PIPELINE_MIN_FIT: ${{ vars.AUTO_PIPELINE_MIN_FIT }}
           SOURCES: ${{ inputs.sources }}
           RESCORE: ${{ inputs.rescore }}
+          RESCORE_QA: ${{ inputs.rescore_qa }}
       # New pipeline accounts: find the key people (decision maker, engineering and QA buyers, champions) by web search.
       - name: Find key people at new pipeline accounts
-        if: ${{ !inputs.rescore }}
+        if: ${{ !inputs.rescore && !inputs.rescore_qa }}
         continue-on-error: true
         run: npx tsx collector/find-icp-people.ts
         env:
@@ -53,7 +59,7 @@ jobs:
           ACCOUNT_LIMIT: '15'
       # Fill the profile (revenue, size, HQ, GCC, division, QA hiring, score) of new pipeline accounts.
       - name: Look up details of new pipeline accounts
-        if: ${{ !inputs.rescore }}
+        if: ${{ !inputs.rescore && !inputs.rescore_qa }}
         continue-on-error: true
         run: npx tsx collector/enrich-accounts.ts
         env:
@@ -65,7 +71,7 @@ jobs:
           ACCOUNT_LIMIT: '20'
       # LinkedIn profile links for new pipeline contacts (the agency needs them).
       - name: Find LinkedIn links for new pipeline contacts
-        if: ${{ !inputs.rescore }}
+        if: ${{ !inputs.rescore && !inputs.rescore_qa }}
         continue-on-error: true
         run: npx tsx collector/find-linkedin.ts
         env:

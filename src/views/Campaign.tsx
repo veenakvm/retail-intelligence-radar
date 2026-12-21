@@ -140,7 +140,7 @@ export default function Campaign() {
 
   return (
     <>
-      <PageHeader eyebrow="03 · Reach out and win" title={<>Email campaign <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{rows.length}</span></>}
+      <PageHeader eyebrow="Pipeline" title={<>Email campaign <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{rows.length}</span></>}
         sub={`${groups.due.length} emails due · ${sent} sent · ${groups.replied.length} replied. Add people from Contacts (tick them, then “Start email campaign”) or from the Opportunity Pipeline.`}
         actions={<>
           <button className="btn" onClick={() => setShowStrategy(v => !v)}>{showStrategy ? 'Hide strategy' : 'Show the strategy'}</button>

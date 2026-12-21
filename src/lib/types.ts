@@ -21,6 +21,7 @@ export interface Signal {
   signal_type: string | null;
   summary: string | null;
   business_implication: string | null;
+  qa_angle?: string | null;
   fit_area: string | null;
   fit_score: number | null;
   score_reason?: string | null;
@@ -80,7 +81,19 @@ export interface Opportunity {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  signal?: (Pick<Signal, 'url' | 'title'> & { fit_score?: number | null }) | null;
+  vertical?: string;
+  subcategory?: string;
+  icp_score?: number | null;
+  icp_breakdown?: Record<string, { met: boolean; evidence: string }> | null;
+  qa_reason?: string;
+  tech_landscape?: string;
+  qe_launches?: string;
+  release_cadence?: string;
+  funding?: string;
+  sales_rating?: number | null;
+  sales_rating_note?: string;
+  qa_checked_at?: string | null;
+  signal?: (Pick<Signal, 'url' | 'title'> & { fit_score?: number | null; qa_angle?: string | null }) | null;
   poc?: { full_name: string; role: string; phone: string; email: string } | null;
 }
 

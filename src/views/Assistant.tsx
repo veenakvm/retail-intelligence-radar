@@ -52,7 +52,7 @@ export default function Assistant() {
 
   return (
     <>
-      <PageHeader eyebrow="01 · Catch the signal" title="Ask the Retail Radar"
+      <PageHeader eyebrow="Intelligence Radar" title="Ask the Retail Radar"
         sub="Research any company on the web, or ask about the articles the radar has collected. Every answer has numbered links to its sources." />
       <div className="grid gap-3 lg:grid-cols-[1.5fr_1fr]">
         <div className="card flex h-[560px] flex-col p-4">
