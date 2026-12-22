@@ -18,7 +18,7 @@ import { usePlaybook } from '../lib/playbookStore';
 import { Category, QaHiring, QaIntelSection, Stars, TierBadge, icpOf, tierRank } from '../components/qaIntel';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
 import { AddToCampaignDialog } from '../components/campaignAdd';
-import { FocusSourceCards, countBy } from '../components/focusCards';
+import { FocusSourceCards, countBy, hiringCounts } from '../components/focusCards';
 import { DATES, SOURCES, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
 
 const STAGE_ACCENT: Record<string, string> = {
@@ -163,8 +163,9 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
       {data && (
         <div className="mb-3">
-          <FocusSourceCards counts={countBy(data, o => icpOf(o).tier?.name, sourceOf)} activeFocus={filters.tier} activeSource={filters.source}
-            onFocus={v => setFilter('tier', v)} onSource={v => setFilter('source', v)} />
+          <FocusSourceCards counts={{ ...countBy(data, o => icpOf(o).tier?.name, sourceOf), ...hiringCounts(data) }} activeFocus={filters.tier} activeSource={filters.source}
+            onFocus={v => setFilter('tier', v)} onSource={v => setFilter('source', v)}
+            hiringActive={filters.tier === ':hiring'} onHiring={() => setFilter('tier', filters.tier === ':hiring' ? '' : ':hiring')} />
         </div>
       )}
       <FocusLegend />
