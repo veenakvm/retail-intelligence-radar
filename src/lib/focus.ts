@@ -5,9 +5,10 @@ import type { Opportunity } from './types';
 export const FOCUS = [
   { value: 'Top priority', icon: '🔴', badge: 'bg-red-700 text-white', meaning: 'Score at or above the Top priority line on the Scoring tab (80+ out of 100 by default): start outreach now.' },
   { value: 'Must watch', icon: '🟠', badge: 'bg-amber-500 text-white', meaning: 'Score between the Must watch and Top priority lines (50–79 by default): strong fit; watch for a trigger and warm up the champion.' },
+  { value: 'Nurture', icon: '⚪', badge: 'bg-gray-200 text-gray-800', meaning: 'Scored below the Must watch line (under 50 by default): keep in marketing nurture; do not spend sales time yet.' },
 ] as const;
 export const focusOf = (v?: string | null) => FOCUS.find(f => f.value === v);
-/** 0 = Top priority, 1 = Must watch, 9 = neither (for sorting). */
+/** 0 = Top priority, 1 = Must watch, 2 = Nurture, 9 = not scored (for sorting). */
 export const focusRank = (v?: string | null) => { const i = FOCUS.findIndex(f => f.value === v); return i < 0 ? 9 : i; };
 
 export const SOURCES = [

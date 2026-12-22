@@ -24,12 +24,16 @@ export function FocusSourceCards({ counts, activeFocus, activeSource, onFocus, o
       ? <button key={key} onClick={click} aria-pressed={on} title={title} className={`${c} transition hover:opacity-90`}>{body}</button>
       : <div key={key} title={title} className={c}>{body}</div>;
   };
+  const scored = FOCUS.reduce((t, f) => t + (counts.focus[f.value] ?? 0), 0);
   return (
+    <div>
     <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${focusOnly ? '' : 'lg:grid-cols-6'}`}>
       {FOCUS.map(f => card(f.value, counts.focus[f.value] ?? 0, <>{f.icon} {f.value}</>, f.badge, activeFocus === f.value,
         onFocus && (() => onFocus(activeFocus === f.value ? '' : f.value)), f.meaning))}
       {!focusOnly && SOURCES.map(x => card(x.value, counts.source[x.value] ?? 0, x.value, x.badge, activeSource === x.value,
         onSource && (() => onSource(activeSource === x.value ? '' : x.value)), sourceMeaning?.[x.value] ?? x.meaning))}
+    </div>
+    <p className="mt-1 text-[11px] text-gray-500">Priority from the score on the Scoring tab: {scored.toLocaleString('en-IN')} of {counts.total.toLocaleString('en-IN')} scored{counts.total > scored ? `, ${(counts.total - scored).toLocaleString('en-IN')} not scored yet (research not done)` : ''}.</p>
     </div>
   );
 }

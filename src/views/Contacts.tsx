@@ -74,7 +74,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     (!company || c.company === company) &&
     (!stage || stageOf(c) === stage) &&
     (!emailFilter || (emailFilter === 'with' ? !!c.email : !c.email)) &&
-    (!focusFilter || (focusFilter === ':any' ? !!focusOf(accountFocus(c)) : accountFocus(c) === focusFilter)) &&
+    (!focusFilter || (focusFilter === ':any' ? ['Top priority', 'Must watch'].includes(accountFocus(c)) : accountFocus(c) === focusFilter)) &&
     (!sourceFilter || contactSourceOf(c) === sourceFilter) &&
     (!basedFilter || basedIn(c.location) === basedFilter || (basedFilter === 'india-unknown' && basedIn(c.location) !== 'abroad')) &&
     (!q || [c.full_name, c.role, c.company, c.email, c.phone, c.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
