@@ -1,0 +1,26 @@
+name: Set AI budget
+
+on:
+  workflow_dispatch:
+    inputs:
+      search_stop_pct:
+        description: 'Stop web searches at this % of the monthly budget (blank = unchanged)'
+        default: ''
+      monthly_cap_inr:
+        description: 'Monthly AI budget in ₹ (blank = unchanged)'
+        default: ''
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update billing settings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STOP: ${{ inputs.search_stop_pct }}
+          CAP: ${{ inputs.monthly_cap_inr }}
+        run: |
+          body=$(jq -n --arg s "$STOP" --arg c "$CAP" '{} + (if $s != "" then {search_stop_pct: ($s|tonumber)} else {} end) + (if $c != "" then {monthly_cap_inr: ($c|tonumber)} else {} end)')
+          echo "Setting: $body"
+          curl -sf -X PATCH "$SUPABASE_URL/rest/v1/billing_settings?id=eq.1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -H "Prefer: return=representation" -d "$body" | jq -c '.[0] | {monthly_cap_inr, search_stop_pct}'
