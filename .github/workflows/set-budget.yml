@@ -24,3 +24,12 @@ jobs:
           body=$(jq -n --arg s "$STOP" --arg c "$CAP" '{} + (if $s != "" then {search_stop_pct: ($s|tonumber)} else {} end) + (if $c != "" then {monthly_cap_inr: ($c|tonumber)} else {} end)')
           echo "Setting: $body"
           curl -sf -X PATCH "$SUPABASE_URL/rest/v1/billing_settings?id=eq.1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -H "Prefer: return=representation" -d "$body" | jq -c '.[0] | {monthly_cap_inr, search_stop_pct}'
+      - name: This month's spend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          m=$(TZ=Asia/Kolkata date +%Y-%m)
+          s=$(curl -sf "$SUPABASE_URL/rest/v1/billing_settings?id=eq.1&select=*" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          u=$(curl -sf "$SUPABASE_URL/rest/v1/ai_usage_monthly?month=eq.$m&select=cost_usd" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          jq -n --argjson s "$s" --argjson u "$u" '($s[0]) as $b | ([$u[].cost_usd|tonumber]|add // 0) as $usd | ($usd * ($b.usd_inr|tonumber) * (1+($b.forex_pct//0|tonumber)/100) * (1+($b.extras_pct//0|tonumber)/100)) as $inr | "Spent this month: ₹\($inr|floor) of ₹\($b.monthly_cap_inr) · web searches stop at ₹\(($b.monthly_cap_inr|tonumber) * ($b.search_stop_pct|tonumber) / 100 | floor)"' -r
