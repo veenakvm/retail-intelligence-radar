@@ -1,6 +1,7 @@
 import { basedIn, linkedInSearchUrl } from '../lib/linkedin';
 import { useEffect, useMemo, useState } from 'react';
-import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Table2, Upload, UserPlus, X } from 'lucide-react';
+import { Columns3, Download, FileInput, List, ListChecks, Mail, Pencil, Search, Send, Table2, Upload, UserPlus, X } from 'lucide-react';
+import { AgencyExportDialog } from '../components/agencyExport';
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { downloadCsv } from '../lib/format';
@@ -53,6 +54,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
   const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   useEffect(() => { try { localStorage.setItem('contactsLayout', layout); } catch { /* private mode */ } }, [layout]);
   const [agency, setAgency] = useState(false);
+  const [agencyOut, setAgencyOut] = useState(false);
 
   useEffect(() => { if (openNew) { setAdding(true); onNewHandled?.(); } }, [openNew, onNewHandled]);
 
@@ -117,6 +119,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           <button className="btn" onClick={() => setBulk(true)}><Upload className="h-3.5 w-3.5" /> Bulk upload</button>
+          <button className="btn" onClick={() => setAgencyOut(true)} disabled={!rows.length}><Send className="h-3.5 w-3.5" /> Download for agency</button>
           <button className="btn" onClick={() => setAgency(true)}><FileInput className="h-3.5 w-3.5" /> Import agency data</button>
           <button className="btn" onClick={exportCsv} disabled={!rows.length}><Download className="h-3.5 w-3.5" /> Export CSV</button>
         </>} />
@@ -320,6 +323,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <BulkImportDialog existing={data ?? []} opportunities={opps.data ?? []}
           onClose={() => setBulk(false)} onImported={() => { setBulk(false); reload(); }} />
       )}
+      {agencyOut && <AgencyExportDialog contacts={rows} company="" filtered={rows.length < (data ?? []).length} onClose={() => setAgencyOut(false)} />}
       {agency && (
         <BulkImportDialog agency existing={data ?? []} opportunities={opps.data ?? []}
           onClose={() => setAgency(false)} onImported={() => { setAgency(false); reload(); }} />

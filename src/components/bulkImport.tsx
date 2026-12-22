@@ -10,7 +10,7 @@ import { ErrorNote, useToast } from './ui';
 const FIELDS = [
   { key: 'contact_id', label: 'Contact ID', names: ['contact id', 'radar contact id', 'radar id', 'contact id keep for re upload'] },
   { key: 'company', label: 'Company', names: ['company', 'company name', 'account', 'account name', 'organisation', 'organization', 'employer'] },
-  { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'contact person', 'person'] },
+  { key: 'full_name', label: 'Full name', names: ['full name', 'name', 'contact', 'contact name', 'contact person', 'person', 'point of contact', 'poc', 'spoc'] },
   { key: 'first_name', label: 'First name', names: ['first name', 'firstname', 'given name'] },
   { key: 'last_name', label: 'Last name', names: ['last name', 'lastname', 'surname', 'family name'] },
   { key: 'role', label: 'Role', names: ['role', 'title', 'job title', 'designation', 'position'] },

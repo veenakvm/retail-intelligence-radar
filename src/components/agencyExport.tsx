@@ -9,7 +9,7 @@ import { Dialog } from './overlay';
 import { Spinner, useToast } from './ui';
 
 /** A file to send to a research agency: who we want, with their LinkedIn link; the agency fills in email and phone. */
-export function AgencyExportDialog({ contacts, company, onClose }: { contacts: Contact[]; company: string; onClose: () => void }) {
+export function AgencyExportDialog({ contacts, company, onClose, filtered }: { contacts: Contact[]; company: string; onClose: () => void; filtered?: boolean }) {
   const [missingOnly, setMissingOnly] = useState(true);
   const [icpOnly, setIcpOnly] = useState(true);
   const [linkedInOnly, setLinkedInOnly] = useState(false);
@@ -24,20 +24,20 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
   const download = () => {
     downloadCsv(`contacts-for-agency-${new Date().toISOString().slice(0, 10)}.csv`, HEADER,
       [...rows].sort((a, b) => a.company.localeCompare(b.company) || whoTheyAre(a.role).rank - whoTheyAre(b.role).rank)
-        .map(c => [c.company, c.full_name, c.role, whoTheyAre(c.role).label, c.location ?? '', c.linkedin_url, c.linkedin_url ? '' : liSearch(`${c.full_name} ${c.company}`), c.email, c.phone]));
+        .map(c => [c.company, c.full_name, c.role, c.linkedin_url || liSearch(`${c.full_name} ${c.company}`), '', '']));
     onClose();
   };
 
   return (
     <Dialog title="Export for your agency" onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <p className="text-xs text-gray-600">A spreadsheet (CSV, opens in Excel) with each person’s company, name, title, who they are for us and their LinkedIn profile (or a LinkedIn search link), with Email and Phone for the agency to fill in.</p>
+        <p className="text-xs text-gray-600">A spreadsheet (CSV, opens in Excel) with six columns: <b>Company</b>, <b>Point of contact</b>, <b>Designation</b>, <b>LinkedIn profile</b>, and blank <b>Email</b> and <b>Phone number</b> columns for the agency to fill in. People with no profile saved get a LinkedIn search link instead.{filtered ? ' Only the contacts matching your filters on the page are included.' : ''}</p>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={missingOnly} onChange={e => setMissingOnly(e.target.checked)} /><span>Only people missing an email or phone</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={icpOnly} onChange={e => setIcpOnly(e.target.checked)} /><span>Only buyers, champions and possible fits</span></label>
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-brand-500" checked={linkedInOnly} onChange={e => setLinkedInOnly(e.target.checked)} /><span>Only people with a LinkedIn profile saved</span></label>
         <p className="text-xs">{company ? <>Company: <b>{company}</b> · </> : null}<b>{rows.length}</b> people, {withLinkedIn} with a LinkedIn profile{rows.length > withLinkedIn ? <> and <b className="text-amber-700">{rows.length - withLinkedIn} without</b> (they get a LinkedIn search link instead)</> : null}. People marked “do not contact” are left out.</p>
         <div className="rounded-lg bg-[#f4f7fb] p-3 text-[11px] text-gray-600">
-          <b>When it comes back:</b> ask the agency to keep the Company and Full name columns as they are and fill in Email and Phone. Upload it with <b>Bulk upload</b>: details are added to the same people, and nothing already saved is overwritten.
+          <b>When it comes back:</b> ask the agency to keep the Company and Point of contact columns as they are and fill in Email and Phone number. Upload it with <b>Bulk upload</b>: details are added to the same people, and nothing already saved is overwritten.
           <div className="mt-1">Sharing personal details with an agency makes them your data processor: have a data-processing agreement with them and ask how they source contact details.</div>
         </div>
         <div className="flex justify-end gap-2">
@@ -49,7 +49,7 @@ export function AgencyExportDialog({ contacts, company, onClose }: { contacts: C
   );
 }
 
-const HEADER = ['Company', 'Full name', 'Title', 'Who they are', 'Based in', 'LinkedIn profile', 'LinkedIn search (no profile saved yet)', 'Email', 'Phone'];
+const HEADER = ['Company', 'Point of contact', 'Designation', 'LinkedIn profile', 'Email', 'Phone number'];
 const liSearch = (q: string) => `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(q)}`;
 type Row = { company: string; rank: number; cells: string[]; contactId: string; hasLi: boolean };
 
