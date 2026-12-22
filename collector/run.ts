@@ -235,6 +235,12 @@ async function main() {
       autoCreated++;
     }
     console.log(`Auto-pipeline: ${autoCreated} new opportunities (fit >= ${minFit})`);
+    // What the Radar shows by default: relevant news with a QA angle (last 30 days).
+    const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
+    const { count: qaCount } = await db.from('signals').select('id', { count: 'exact', head: true }).eq('relevant', true).not('qa_angle', 'is', null).gte('published_at', since30);
+    const { count: relCount } = await db.from('signals').select('id', { count: 'exact', head: true }).eq('relevant', true).gte('published_at', since30);
+    const { count: waiting } = await db.from('signals').select('id', { count: 'exact', head: true }).is('classified_at', null);
+    console.log(`Radar, last 30 days: ${qaCount ?? '?'} QA-angle signals of ${relCount ?? '?'} relevant · ${waiting ?? '?'} articles waiting to be classified`);
   }
 
   // Map older free-text fit labels onto the fixed service-line list (cheap; only touches non-standard rows).
