@@ -200,6 +200,9 @@ export type Breakdown = Record<string, { met: boolean; evidence: string }>;
 /** India GCCs use the GCC scorecard. */
 export const isGcc = (o: { segment?: string | null; gcc_status?: string | null }) => o.segment === 'India GCC' || (!o.segment && o.gcc_status === 'GCC');
 
+/** "Not met" written only because nothing was found (older lookups did this): treated as not checked, not as a no. */
+const noEvidence = (e?: string) => !e?.trim() || /\b(no|not|without) (public |clear |specific |direct )?(evidence|information|data|details?|mention)|not (found|disclosed|published|available|confirmed|verified|specified|stated)|could not (find|verify|confirm)|unclear|unknown|no sources?/i.test(e);
+
 /**
  * Score out of 100: points met ÷ points checked. A research criterion the lookup has not checked yet
  * (missing from the breakdown, e.g. added after the account was researched) is left out instead of counted as not met.
@@ -216,7 +219,7 @@ export function scoreAccount(o: { icp_breakdown?: Breakdown | null; segment?: st
   const items = card.map(c => {
     let met: boolean | null, evidence = '';
     if (c.check === 'buyer') met = buyer; else if (c.check === 'champion') met = champion; else if (c.check === 'centre_head') met = centreHead;
-    else { const x = b[c.key]; met = x ? !!x.met : null; evidence = x?.evidence ?? ''; }
+    else { const x = b[c.key]; met = x ? (x.met ? true : noEvidence(x.evidence) ? null : false) : null; evidence = x?.evidence ?? ''; }
     if (met !== null) { max += c.points; if (met) points += c.points; }
     return { c, met, evidence };
   });

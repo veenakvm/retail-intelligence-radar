@@ -345,7 +345,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   <td className="td text-xs">{o.gcc_status ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.gcc_status === 'GCC' ? 'bg-sky-50 text-sky-700' : 'bg-gray-100 text-gray-600'}`}>{o.gcc_status}</span> : <Dash o={o} />}</td>
                   <td className="td text-xs">{o.hiring_qa ? <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${o.hiring_qa === 'Yes' ? 'bg-teal-50 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>{o.hiring_qa}</span> : <Dash o={o} />}</td>
                   <td className="td"><PrioritySelect value={o.priority} onChange={v => update(o.id, { priority: v }, 'Priority updated')} />
-                    {scoreOf(o) != null && <div className="mt-1 text-[10px] text-gray-500" title="Priority is set from the fit score: 51+ High, 30–50 Medium, 29 and below Low">Fit score {scoreOf(o)}</div>}</td>
+                    {scoreOf(o) != null && <div className="mt-1 text-[10px] text-gray-500" title="The news fit score sets this High / Medium / Low band only. Top priority, Must watch and Nurture come from the account score out of 100.">News fit score {scoreOf(o)}</div>}</td>
                   <td className="td max-w-[220px]">{o.next_action || '—'}</td>
                   </>}
                 </tr>
@@ -588,7 +588,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
             </div>
             {!opp.signal && (opp.fit_score != null || opp.score_reason) && (
               <div className="mt-2 rounded-lg bg-[#f8fafc] p-2 text-[11px] text-gray-700">
-                <b>Fit score {opp.fit_score ?? '—'}</b>{opp.score_reason ? ` · ${opp.score_reason}` : ''}
+                <b>News fit score {opp.fit_score ?? '—'}</b> <span className="text-gray-500">(not the priority: that comes from the score out of 100 above)</span>{opp.score_reason ? ` · ${opp.score_reason}` : ''}
                 {opp.score_improvement && <div className="mt-0.5"><b>To improve:</b> {opp.score_improvement}</div>}
               </div>
             )}

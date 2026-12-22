@@ -12,5 +12,5 @@ for (const o of data ?? []) {
   const ranks = ((o.contacts ?? []) as { role: string; do_not_contact?: boolean }[]).filter(c => !c.do_not_contact).map(c => whoTheyAre(c.role).rank);
   const s = scoreAccount(o as never, ranks, pb);
   console.log(`${o.company}: news fit score ${(o.signal as { fit_score?: number } | null)?.fit_score ?? o.fit_score} · band ${o.priority} · stored icp_score ${o.icp_score} · live score ${s.score} (${s.points}/${s.max}) → ${priorityFor(s.score, pb)?.name ?? 'not scored'}`);
-  for (const i of s.items) console.log(`   ${i.met === null ? '-' : i.met ? '✓' : '✗'} ${i.c.label} (${i.c.points})`);
+  for (const i of s.items) console.log(`   ${i.met === null ? '-' : i.met ? '✓' : '✗'} ${i.c.label} (${i.c.points}) · ${(i.evidence || '').slice(0, 140)}`);
 }

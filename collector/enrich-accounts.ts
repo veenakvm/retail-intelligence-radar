@@ -68,12 +68,12 @@ ${PB.verticals.map(v => `  ${v.name}: ${v.what}${v.include ? ` Include: ${v.incl
 - qe_launches: new platforms, apps, products, storefronts, replatforming or tech rollouts launched or announced in the last 12 months, each with month and year. "" if none found.
 - release_cadence: how often they release (app-store update history, changelogs), e.g. "Android app updated every 1-2 weeks", or "".
 - funding: latest funding round or acquisition with date and amount, or "".
-- icp: for each criterion give {"met": true|false, "evidence": "short fact with source and date, or why not"}:
+- icp: for each criterion give {"met": true|false|null, "evidence": "short fact with source and date"}. true when a source shows it, or it is plainly true for a company of this kind and size (e.g. a large e-commerce marketplace has an engineering team of 30+ and releases its apps often); false only when a source shows it is not true; null when you found nothing either way (null is left out of the score, not counted against the account):
 ${RESEARCH.map(c => `  ${c.key}: ${c.label}. ${c.hint}.`).join('\n')}
   Size bands by vertical (staff; revenue): ${PB.verticals.filter(v => v.size_usa || v.size_india).map(v => `${v.name} – USA ${v.size_usa}; India ${v.size_india}`).join(' | ')}. A GCC: 300+ in India with 100+ in engineering.
   Buying triggers: ${PB.triggers.map(t => t.text).join('; ')}; and by vertical: ${PB.verticals.filter(v => v.triggers).map(v => `${v.name}: ${v.triggers}`).join(' | ')}.
 - sources: the URLs of the pages you used.
-Rules: only facts from pages you found; never guess numbers; "" when not found; "met": false when there is no evidence.
+Rules: only facts from pages you found; never guess numbers; "" when not found; "met": null when you found no evidence either way.
 End your reply with one line of JSON and nothing after it: {"website": "", "retail_division": "", "annual_revenue": "", "employee_size": "", "headquarters": "", "locations": "", "gcc_status": "", "hiring_qa": "", "ratings": {${PARAMS.map(p => `"${p.name}": 0`).join(", ")}}, "fit_score": 0, "score_reason": "", "score_improvement": "", "service_line": "", "vertical": "", "subcategory": "", "qa_reason": "", "tech_landscape": "", "qe_launches": "", "release_cadence": "", "funding": "", "segment": "", "qa_hiring": "", "app_quality": "", "test_setup": "", "icp": {${RESEARCH.map(c => `"${c.key}": {"met": false, "evidence": ""}`).join(", ")}}, "sources": []}`;
 
 const LOCATIONS_ONLY = !!process.env.LOCATIONS_ONLY;
@@ -158,7 +158,8 @@ async function work(o: Opp) {
     if (!o.fit && pick(p.service_line, SERVICE_LINE_NAMES)) patch.fit = pick(p.service_line, SERVICE_LINE_NAMES);
     // QA/QE intelligence and the score out of 100 from the Scoring tab (buyer and champion from the saved contacts).
     const vertical = pick(p.vertical, VERTICAL_NAMES);
-    const breakdown: Breakdown = Object.fromEntries(RESEARCH.map(c => [c.key, { met: !!p.icp?.[c.key]?.met, evidence: String(p.icp?.[c.key]?.evidence ?? '').slice(0, 300) }]));
+    // A criterion answered null (no evidence either way) is left out, so the score counts only what was found.
+    const breakdown: Breakdown = Object.fromEntries(RESEARCH.filter(c => typeof p.icp?.[c.key]?.met === 'boolean').map(c => [c.key, { met: !!p.icp?.[c.key]?.met, evidence: String(p.icp?.[c.key]?.evidence ?? '').slice(0, 300) }]));
     if (!patch.hiring_qa && p.icp?.qa_hiring_now) patch.hiring_qa = p.icp.qa_hiring_now.met ? 'Yes' : 'No';
     const segment = pick(p.segment, ['USA', 'India', 'India GCC']);
     const { data: people } = await db.from('contacts').select('role, do_not_contact').eq('opportunity_id', o.id);
