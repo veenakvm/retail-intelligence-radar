@@ -201,7 +201,8 @@ export type Breakdown = Record<string, { met: boolean; evidence: string }>;
 export const isGcc = (o: { segment?: string | null; gcc_status?: string | null }) => o.segment === 'India GCC' || (!o.segment && o.gcc_status === 'GCC');
 
 /** "Not met" written only because nothing was found (older lookups did this): treated as not checked, not as a no. */
-const noEvidence = (e?: string) => !e?.trim() || /\b(no|not|without) (public |clear |specific |direct )?(evidence|information|data|details?|mention)|not (found|disclosed|published|available|confirmed|verified|specified|stated)|could not (find|verify|confirm)|unclear|unknown|no sources?/i.test(e);
+const noEvidence = (e?: string) => !e?.trim() || (!/\b(larger|above|exceeds|smaller|below|outside|only|offline|no in-house|does not build)\b/i.test(e)
+  && /\bno( \w+){0,3} (evidence|information|data|details?|mention|sources?) (was )?found|\b(no|without) (public |clear |specific |direct )?(evidence|information|data|details?)\b|not (found|disclosed|published|available|confirmed|verified|specified|stated|checked|looked up)|could not (find|verify|confirm)|\bunclear\b|\bunknown\b/i.test(e));
 
 /**
  * Score out of 100: points met ÷ points checked. A research criterion the lookup has not checked yet
