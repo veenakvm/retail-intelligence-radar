@@ -25,7 +25,7 @@ async function check(company: string, website: string): Promise<Answer | null> {
     const res = await client.beta.messages.create({
       model: MODEL, max_tokens: 1500, ...FALLBACK,
       output_config: { effort: 'low' },
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Number(process.env.HIRING_SEARCHES || 3) }],
       messages,
     });
     await recordUsage(res, 'QA hiring check (web search)', company);
@@ -45,7 +45,8 @@ async function check(company: string, website: string): Promise<Answer | null> {
 type Opp = { id: string; company: string; company_website: string | null; priority: string; icp_score: number | null; hiring_qa: string | null; intel: Record<string, string> | null; icp_breakdown: Record<string, unknown> | null; enriched_at: string | null };
 const { data, error } = await db.from('opportunities').select('id, company, company_website, priority, icp_score, hiring_qa, intel, icp_breakdown, enriched_at').neq('stage', 'Closed');
 if (error) throw new Error(error.message.includes('intel') ? 'Run supabase/migrations/025_playbook_and_intel.sql first' : error.message);
-const fresh = (o: Opp) => { const at = (o.intel as { qa_hiring_checked_at?: string } | null)?.qa_hiring_checked_at; return !!at && Date.now() - Date.parse(at) < RECHECK_DAYS * 86400e3; };
+// Accounts with a Yes / No answer are skipped for RECHECK_DAYS; "could not tell" ones are tried again.
+const fresh = (o: Opp) => { const at = (o.intel as { qa_hiring_checked_at?: string } | null)?.qa_hiring_checked_at; return !!at && (o.hiring_qa === 'Yes' || o.hiring_qa === 'No') && Date.now() - Date.parse(at) < RECHECK_DAYS * 86400e3; };
 const todo = (data as Opp[])
   .filter(o => only.length ? only.some(x => o.company.toLowerCase().includes(x)) : !fresh(o))
   .sort((a, b) => (b.icp_score ?? -1) - (a.icp_score ?? -1) || ({ High: 0, Medium: 1, Low: 2 } as Record<string, number>)[a.priority] - ({ High: 0, Medium: 1, Low: 2 } as Record<string, number>)[b.priority])
