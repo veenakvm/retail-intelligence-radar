@@ -1,0 +1,36 @@
+name: Check QA hiring
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'How many accounts to check in this run (best-scored first)'
+        default: '100'
+      only:
+        description: 'Only these companies (comma-separated, optional)'
+        default: ''
+      recheck_days:
+        description: 'Skip accounts checked within this many days'
+        default: '30'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx collector/qa-hiring.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LINKEDIN_MODEL: ${{ vars.LINKEDIN_MODEL }}
+          PEOPLE_MODEL: ${{ vars.PEOPLE_MODEL }}
+          HIRING_LIMIT: ${{ inputs.limit }}
+          ONLY: ${{ inputs.only }}
+          RECHECK_DAYS: ${{ inputs.recheck_days }}
