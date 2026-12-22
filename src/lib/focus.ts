@@ -1,17 +1,13 @@
-// Sales focus (the team's call, separate from the fit-score priority), where an account came from, and its dates.
+// Account priority (from the score on the Scoring tab: Top priority 80+, Must watch 50+), where an account came from, and its dates.
+// The manual "Focus" (Must win / Hot lead / Must close) was replaced by this score-based priority.
 import type { Opportunity } from './types';
 
 export const FOCUS = [
-  { value: 'Must win', icon: '🏆', badge: 'bg-red-800 text-white', ring: 'accent-red-800',
-    meaning: 'Strategic account leadership wants. Keep pursuing it even if they are not buying yet.' },
-  { value: 'Hot lead', icon: '🔥', badge: 'bg-orange-500 text-white', ring: 'accent-orange-500',
-    meaning: 'Showing interest now: replied, asked for a meeting, demo or proposal. Act within 48 hours.' },
-  { value: 'Must close', icon: '🎯', badge: 'bg-rose-500 text-white', ring: 'accent-rose-500',
-    meaning: 'Close to a decision. Push to close this month or quarter.' },
+  { value: 'Top priority', icon: '🔴', badge: 'bg-red-700 text-white', meaning: 'Score at or above the Top priority line on the Scoring tab (80+ out of 100 by default): start outreach now.' },
+  { value: 'Must watch', icon: '🟠', badge: 'bg-amber-500 text-white', meaning: 'Score between the Must watch and Top priority lines (50–79 by default): strong fit; watch for a trigger and warm up the champion.' },
 ] as const;
-export type FocusValue = (typeof FOCUS)[number]['value'] | '';
 export const focusOf = (v?: string | null) => FOCUS.find(f => f.value === v);
-/** 0 = Must win … 2 = Must close, 9 = no focus (for sorting). */
+/** 0 = Top priority, 1 = Must watch, 9 = neither (for sorting). */
 export const focusRank = (v?: string | null) => { const i = FOCUS.findIndex(f => f.value === v); return i < 0 ? 9 : i; };
 
 export const SOURCES = [

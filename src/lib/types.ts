@@ -85,6 +85,8 @@ export interface Opportunity {
   subcategory?: string;
   icp_score?: number | null;
   icp_breakdown?: Record<string, { met: boolean; evidence: string }> | null;
+  segment?: string | null;
+  intel?: { qa_hiring?: string; app_quality?: string; test_setup?: string } | null;
   qa_reason?: string;
   tech_landscape?: string;
   qe_launches?: string;

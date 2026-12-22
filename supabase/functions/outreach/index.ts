@@ -1,10 +1,12 @@
-// Supabase Edge Function: drafts LinkedIn, email and cold-call outreach for one signal.
-// serviceLines.ts is copied next to this file from src/lib by the deploy workflow.
+// Supabase Edge Function: drafts persona-based outreach for one account and contact: email + 4 follow-ups,
+// LinkedIn, call script and objection handling, from the account research and the team's ICP playbook (Scoring tab).
+// serviceLines.ts, algoqa.ts and icpPlaybook.ts are copied next to this file from src/lib by the deploy workflow.
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { usageRow } from './aiPricing.ts';
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
 import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, valueFor } from './algoqa.ts';
+import { mergePlaybook, personaKeyForTitle, type Playbook } from './icpPlaybook.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
 const cors = {
@@ -15,47 +17,70 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const SYSTEM = `You write first-touch sales outreach for AlgoShack. AlgoShack sells algoQA, an AI-augmented autonomous quality engineering platform, on its own (SaaS) or run together with AlgoShack quality engineers (SaSo). The business-development rep will review and send what you write.
+const SYSTEM = (pb: Playbook) => `You write B2B sales outreach for AlgoShack that a busy engineering or quality leader actually answers. AlgoShack sells algoQA, an AI-augmented autonomous quality engineering platform, on its own (algoQA SaaS) or together with AlgoShack quality engineers (SaSo). The rep reviews and sends what you write.
 
 What algoQA is: ${ALGOQA_SUMMARY}
 
-Proof points you may use (AlgoShack's own published results; always say "up to" for results; use at most one per message; no other numbers):
-${PROOF_POINTS.map(p => `- ${p}`).join('\n')}
+Pain points and how algoQA helps (pick the ONE that the account's evidence supports best):
+${pb.pains.map(p => `- ${p.pain}: looks like "${p.looks_like}"; impact: ${p.impact}; algoQA: ${p.help}`).join('\n')}
 
-How to write the email (the first email of a campaign and "Draft outreach"), 170-240 words:
-1. Opening (2 sentences): their situation, from the signal or account facts provided, and the release or testing pressure it creates for their retail division (what customers see: new collections, offers, app updates, checkout, stores). Never claim facts about them that are not in the facts provided.
-2. Bridge (1 sentence): "That is the problem AlgoShack solves. Our platform, algoQA, brings AI-augmented autonomous quality engineering to retail teams:"
-3. Three or four bullets, each "**Benefit in plain words:** how algoQA does it, tied to their journeys and a result", chosen for their division, e.g. "**Tests written for you:** ...", "**Only what changed is retested:** ... up to 3x faster", "**Tests that fix themselves:** ... up to 5x less maintenance", "**One view of quality:** every result traced to a requirement, with AI root-cause analysis". Use "•" bullets.
-4. Proof (1-2 sentences): up to 99% of defects caught before release, plus 8+ years, 250+ enterprise engagements, #2 among 1,000+ test automation companies (only the proof points listed above).
-5. Ask: one easy question offering a 20-minute conversation where you can show algoQA on a journey like theirs, plus the fallback "If someone else leads technology or quality at [company], I would be grateful for an introduction."
-6. Sign-off "Regards," then [Your name], [Title], AlgoShack · [Phone] · algoshack.com.
-7. A P.S. with a no-strings offer, e.g. a one-page checklist on cutting regression time before a sale launch.
-Subject: 3-6 words about them (e.g. "[Company]: faster launches, fewer release surprises"); never "AlgoShack" or "QA services".
-- Never call it outsourcing or manual testing services; say "the algoQA platform with our quality engineers" when the team model matters.
-- Plain, warm, professional English for an Indian or US retail technology leader. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer"), no exclamation marks, no emojis.
-- Never invent client names, results, numbers, awards or partnerships beyond the proof points above.
-- Use [Your name] for the sender. Use the contact's first name if given, otherwise [First name].
-- Limits: LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words. Follow-up emails in a campaign are short (see their own length).
-- Facts about the prospect come only from the signal provided. If the signal is thin, keep claims general.
-- After the P.S., add one short, polite opt-out line, e.g. "If this isn't relevant, just say so and I won't follow up."`;
+Proof you may use (AlgoShack's own published results; always "up to" for results; at most one per message; no other numbers, client names or claims):
+${[...pb.proof.map(p => p.text), ...PROOF_POINTS].map(p => `- ${p}`).join('\n')}
 
+Say / avoid:
+${pb.say.map(x => `- Say: ${x.say}. Avoid: ${x.avoid}.`).join('\n')}
+
+What makes it work (follow strictly):
+1. Lead with ONE specific, dated fact about THEM from the account facts: QA hiring, app-store complaints or outages, a launch or replatforming, a new tech leader, release cadence, a regulatory event. Never open with AlgoShack. If the facts are thin, use their vertical's typical trigger and say less, but never invent facts.
+2. Connect the fact to the pain it usually creates FOR THIS PERSONA (what they care about), as a hypothesis ("usually means…", "often…"), not a claim.
+3. One or two sentences on how algoQA with our quality engineers removes that pain, in the persona's core message and words, with one proof point.
+4. A low-friction ask: an interest question ("Is cutting regression time before the next sale on your list this quarter?") or a 20-minute look at one journey of theirs. Offer an introduction fallback only in follow-ups.
+5. Plain, warm, specific English for an Indian or US engineering leader. Short sentences. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer", "hope this finds you well"), no exclamation marks, no emojis, no bullet lists in the first email.
+6. Subject: 3-6 words about them or their problem, lower-key (e.g. "[Company] app regression before sales"); never "AlgoShack", "demo" or "QA services".
+7. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com. Use the contact's first name if given, otherwise [First name]. Add one short opt-out line at the end of the first email ("If this isn't on your radar, just say so and I won't follow up.").
+Limits: first email 70-120 words; follow-ups 35-80 words, each with a NEW angle (never "just checking in"); LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words.`;
+
+const STR = { type: 'string' };
 const OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['angle', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'call_opener', 'call_questions', 'voicemail', 'likely_objection', 'objection_reply'],
+  required: ['angle', 'pain', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'followups', 'call_opener', 'call_questions', 'voicemail', 'objections'],
   properties: {
-    angle: { type: 'string', description: 'One sentence: the hook and why it matters to them.' },
-    linkedin_connection: { type: 'string' },
-    linkedin_followup: { type: 'string' },
-    email_subject: { type: 'string' },
-    email_body: { type: 'string' },
-    call_opener: { type: 'string' },
-    call_questions: { type: 'array', items: { type: 'string' } },
-    voicemail: { type: 'string' },
-    likely_objection: { type: 'string' },
-    objection_reply: { type: 'string' },
+    angle: { type: 'string', description: 'One sentence: the fact about them, the pain it suggests for this persona, and why algoQA now.' },
+    pain: { type: 'string', description: 'The pain point chosen, from the list.' },
+    linkedin_connection: STR,
+    linkedin_followup: STR,
+    email_subject: STR,
+    email_body: STR,
+    followups: { type: 'array', description: 'Exactly 4 follow-up emails in the same thread: day 3 new pain angle + yes/no question; day 7 a useful idea they can use even without AlgoShack (offer a one-page checklist); day 14 proof + a small start (pilot on one app or journey) + ask who else owns this; day 21 polite close.',
+      items: { type: 'object', additionalProperties: false, required: ['day', 'subject', 'body'], properties: { day: { type: 'integer' }, subject: STR, body: STR } } },
+    call_opener: STR,
+    call_questions: { type: 'array', items: STR },
+    voicemail: STR,
+    objections: { type: 'array', description: '4 objections and replies that turn each into a path to a booked call: "Not now / no budget", "We already have a solution, in-house automation or a vendor", "Send me more information", and the most likely objection for this persona.',
+      items: { type: 'object', additionalProperties: false, required: ['says', 'reply'], properties: { says: STR, reply: STR } } },
   },
 };
+
+/** The account research (Pipeline → account) as facts for the prompt. */
+function accountFacts(o: Record<string, unknown> | null): string[] {
+  if (!o) return [];
+  const intel = (o.intel ?? {}) as Record<string, string>;
+  const met = Object.entries((o.icp_breakdown ?? {}) as Record<string, { met: boolean; evidence: string }>).filter(([, v]) => v.met && v.evidence).map(([, v]) => v.evidence).slice(0, 6);
+  return [
+    o.vertical && `Vertical: ${o.vertical}${o.subcategory ? ` · ${o.subcategory}` : ''}${o.segment ? ` · ${o.segment}` : ''}`,
+    o.qa_reason && `Why they may need QA now (from research): ${o.qa_reason}`,
+    intel.qa_hiring && `QA hiring: ${intel.qa_hiring}`,
+    intel.app_quality && `App quality in public: ${intel.app_quality}`,
+    intel.test_setup && `Who tests today: ${intel.test_setup}`,
+    o.qe_launches && `Launches (last 12 months): ${o.qe_launches}`,
+    o.release_cadence && `Release cadence: ${o.release_cadence}`,
+    o.tech_landscape && `Technology: ${String(o.tech_landscape).slice(0, 500)}`,
+    o.funding && `Funding / acquisitions: ${o.funding}`,
+    (o.employee_size || o.annual_revenue) && `Size: ${o.employee_size ?? ''} ${o.annual_revenue ?? ''}`.trim(),
+    met.length && `Evidence found: ${met.join(' | ')}`,
+  ].filter(Boolean) as string[];
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -69,7 +94,7 @@ Deno.serve(async (req) => {
   const { data: userData } = await db.auth.getUser();
   if (!userData.user) return json({ error: 'Sign in first.' }, 401);
 
-  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; tone?: string; sequence_step?: number };
+  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; persona?: string; tone?: string; sequence_step?: number };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
 
   // Load the signal (row-level security: team members only) or the opportunity's own trigger.
@@ -98,6 +123,7 @@ Deno.serve(async (req) => {
     signal?.score_reason && `Why this is a lead (AI inference): ${signal.score_reason}`,
     signal?.score_improvement && `What would strengthen the lead: ${signal.score_improvement}`,
     opportunity && `Opportunity trigger noted by the team: ${opportunity.trigger}`,
+    ...accountFacts(opportunity),
     opportunity?.notes && `Team notes: ${String(opportunity.notes).slice(0, 1200)}`,
   ].filter(Boolean).join('\n');
   const service = line
@@ -114,6 +140,15 @@ Deno.serve(async (req) => {
     ? `Contact: ${body.contact.name}${body.contact.role ? `, ${body.contact.role}` : ''}.`
     : 'Contact: not known; use [First name] and write for the most likely owner (e.g. head of retail technology, CIO or head of e-commerce).';
 
+  // The team's playbook (Scoring tab) and the contact's persona.
+  const { data: pbRow } = await db.from('playbook_settings').select('data').eq('id', 1).maybeSingle();
+  const pb = mergePlaybook(pbRow?.data);
+  const persona = pb.personas.find(p => p.key === body.persona) ?? pb.personas.find(p => p.key === personaKeyForTitle(body.contact?.role)) ?? pb.personas[0];
+  const vertical = pb.verticals.find(v => v.name === opportunity?.vertical);
+  const personaNote = `Persona: ${persona.name}. Typical titles: ${persona.titles}. Cares about: ${persona.cares}. Core message (say it in your own words): "${persona.message}" Focus on: ${persona.focus}.`
+    + (vertical ? `\nVertical: ${vertical.name}. Typical triggers: ${vertical.triggers}.` : '');
+  const SYS = SYSTEM(pb);
+
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
 
   // Email campaign: one email of the 5-step sequence (first email + 4 follow-ups).
@@ -126,8 +161,8 @@ Deno.serve(async (req) => {
         model: MODEL, max_tokens: 3000,
         betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['subject', 'body'], properties: { subject: { type: 'string' }, body: { type: 'string' } } } } },
-        system: SYSTEM,
-        messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>` }],
+        system: SYS,
+        messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}\n</persona>\n\n<contact>\n${contact}\n</contact>` }],
       });
       await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, `Email campaign: email ${step.step}`, String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });
       if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again.' }, 422);
@@ -143,21 +178,21 @@ Deno.serve(async (req) => {
   try {
     const response = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 4000,
+      max_tokens: 6000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      system: SYSTEM,
+      system: SYS,
       messages: [{
         role: 'user',
-        content: `Draft outreach for this lead.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
+        content: `Draft the full outreach pack for this account and contact: first email, 4 follow-ups, LinkedIn, call script and objection handling.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}\n</persona>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
       }],
     });
     await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, 'Outreach draft', String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });
     if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again or write it from the playbook templates.' }, 422);
     const text = response.content.find(b => b.type === 'text');
     if (!text || text.type !== 'text') return json({ error: 'No draft returned.' }, 502);
-    return json({ draft: JSON.parse(text.text), service_line: line?.name ?? null });
+    return json({ draft: JSON.parse(text.text), service_line: line?.name ?? null, persona: persona.name });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'The AI service is busy. Try again in a minute.' }, 429);
     if (e instanceof Anthropic.AuthenticationError) return json({ error: 'AI is not configured (ANTHROPIC_API_KEY).' }, 500);

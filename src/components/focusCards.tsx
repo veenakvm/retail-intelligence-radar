@@ -1,7 +1,9 @@
-// Count cards for each focus level and source, used on the pipeline, contacts, dashboard and weekly report.
+// Count cards for each priority (Top priority, Must watch) and source, used on the pipeline, contacts and weekly report.
 import { supabase } from '../lib/supabase';
 import { useQuery } from '../lib/data';
 import { FOCUS, SOURCES, contactSourceOf, sourceOf, type SourceValue } from '../lib/focus';
+import { priorityName } from './qaIntel';
+import type { Opportunity } from '../lib/types';
 
 export type Counts = { focus: Record<string, number>; source: Record<string, number>; total: number };
 export const emptyCounts = (): Counts => ({ focus: Object.fromEntries(FOCUS.map(f => [f.value, 0])), source: Object.fromEntries(SOURCES.map(s => [s.value, 0])), total: 0 });
@@ -43,23 +45,26 @@ async function allRows<T>(table: string, cols: string): Promise<{ data: T[] | nu
   }
 }
 
-type OppLite = { id: string; company: string; focus?: string; source?: string; signal_id: string | null; auto_created?: boolean };
-type ContactLite = { id: string; company: string; opportunity_id: string | null; source: string };
-/** Accounts and contacts counted by focus and source, as they stand now. A contact's focus is its account's. */
+type OppLite = Opportunity & { contacts?: { role: string; do_not_contact?: boolean }[] };
+type ContactLite = { id: string; company: string; opportunity_id: string | null; source: string; role?: string; do_not_contact?: boolean };
+/** Accounts and contacts counted by priority and source, as they stand now. A contact's priority is its account's. */
 export function useFocusSnapshot() {
   return useQuery<{ accounts: Counts; contacts: Counts }>(async () => {
     const [o, c] = await Promise.all([
-      allRows<OppLite>('opportunities', 'id, company, focus, source, signal_id, auto_created'),
-      allRows<ContactLite>('contacts', 'id, company, opportunity_id, source'),
+      allRows<OppLite>('opportunities', '*'),
+      allRows<ContactLite>('contacts', 'id, company, opportunity_id, source, role, do_not_contact'),
     ]);
     const error = o.error ?? c.error;
     if (error) return { data: null, error };
     const opps = o.data ?? [];
+    const people = new Map<string, ContactLite[]>();
+    for (const x of c.data ?? []) if (x.opportunity_id) people.set(x.opportunity_id, [...(people.get(x.opportunity_id) ?? []), x]);
+    const pri = new Map(opps.map(x => [x.id, priorityName({ ...x, contacts: (people.get(x.id) ?? []).map(p => ({ role: p.role ?? '', do_not_contact: p.do_not_contact })) })]));
     const byId = new Map(opps.map(x => [x.id, x])), byName = new Map(opps.map(x => [x.company.toLowerCase(), x]));
     const accountOf = (x: ContactLite) => (x.opportunity_id && byId.get(x.opportunity_id)) || byName.get(x.company.toLowerCase());
     return { data: {
-      accounts: countBy(opps, x => x.focus, sourceOf),
-      contacts: countBy(c.data ?? [], x => accountOf(x)?.focus, contactSourceOf),
+      accounts: countBy(opps, x => pri.get(x.id), sourceOf),
+      contacts: countBy(c.data ?? [], x => { const a = accountOf(x); return a ? pri.get(a.id) : undefined; }, contactSourceOf),
     }, error: null };
   }, []);
 }

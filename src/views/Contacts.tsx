@@ -13,6 +13,8 @@ import { BulkImportDialog } from '../components/bulkImport';
 import { startCampaign } from '../components/campaignAdd';
 import { FocusSourceCards, countBy } from '../components/focusCards';
 import { CONTACT_SOURCE_MEANING, FOCUS, SOURCES, contactSourceOf, focusOf, focusRank, sourceStyle } from '../lib/focus';
+import { priorityName } from '../components/qaIntel';
+import type { Opportunity } from '../lib/types';
 
 /** Contact stages, like the pipeline. Drag cards between them. */
 export const CONTACT_STAGES = [
@@ -25,7 +27,7 @@ export const CONTACT_STAGES = [
 ];
 function FocusTag({ v }: { v: string }) {
   const f = focusOf(v);
-  return f ? <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`} title={`Account focus: ${f.meaning}`}>{f.icon} {f.value}</span> : null;
+  return f ? <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`} title={`Account priority: ${f.meaning}`}>{f.icon} {f.value}</span> : null;
 }
 function SourceTag({ c }: { c: Contact }) {
   const v = contactSourceOf(c);
@@ -56,13 +58,14 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
 
   const { data, error, loading, reload } = useQuery<Contact[]>(() =>
     supabase.from('contacts').select('*').order('company').order('full_name'), []);
-  const opps = useQuery<{ id: string; company: string; focus?: string; stage: string }[]>(async () => {
-    const r = await supabase.from('opportunities').select('id, company, focus, stage');
+  const opps = useQuery<(Opportunity & { contacts?: { role: string; do_not_contact?: boolean }[] })[]>(async () => {
+    const r = await supabase.from('opportunities').select('*, contacts(role, do_not_contact)');
     return r.error ? supabase.from('opportunities').select('id, company, stage') : r;
   }, []);
-  // A contact's focus is its account's (linked account, else the account with the same company name).
+  // A contact's priority is its account's (linked account, else the account with the same company name).
   const accountFocus = useMemo(() => {
-    const byId = new Map((opps.data ?? []).map(o => [o.id, o.focus ?? ''])), byName = new Map((opps.data ?? []).map(o => [o.company.toLowerCase(), o.focus ?? '']));
+    const pri = (o: NonNullable<typeof opps.data>[number]) => priorityName(o) ?? '';
+    const byId = new Map((opps.data ?? []).map(o => [o.id, pri(o)])), byName = new Map((opps.data ?? []).map(o => [o.company.toLowerCase(), pri(o)]));
     return (c: Contact) => (c.opportunity_id && byId.get(c.opportunity_id)) || byName.get(c.company.toLowerCase()) || '';
   }, [opps.data]);
 
@@ -90,7 +93,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
     opps.data?.find(o => o.company.toLowerCase() === draftCompany.trim().toLowerCase())?.id ?? null;
 
   const exportCsv = () => downloadCsv(`contacts-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'Account focus', 'Source', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Based in', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
+    ['Company', 'Account priority', 'Source', 'Name', 'Title', 'Who they are', 'LinkedIn profile', 'Based in', 'Email', 'Phone', 'How we found them', 'Notes', 'Contact ID'],
     rows.map(c => [c.company, accountFocus(c), contactSourceOf(c), c.full_name, c.role, whoTheyAre(c.role).label, c.linkedin_url, c.location ?? '', c.email, c.phone, c.source, c.notes, c.id]));
 
   const pickedRows = rows.filter(c => picked.has(c.id));
@@ -122,7 +125,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <div className="mb-3">
           <FocusSourceCards counts={countBy(data, accountFocus, contactSourceOf)} activeFocus={focusFilter} activeSource={sourceFilter}
             onFocus={setFocusFilter} onSource={setSourceFilter} sourceMeaning={CONTACT_SOURCE_MEANING} />
-          <p className="mt-1 text-[11px] text-gray-500">Focus cards count contacts at accounts with that focus (set in the pipeline). Source cards count how each contact was found.</p>
+          <p className="mt-1 text-[11px] text-gray-500">Priority cards count contacts at accounts with that priority (from the account score on the Scoring tab). Source cards count how each contact was found.</p>
         </div>
       )}
       <div className="card mb-3 flex flex-wrap gap-2 p-3">
@@ -141,10 +144,10 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <select className="field w-auto" value={emailFilter} onChange={e => setEmailFilter(e.target.value)} aria-label="Email address">
           <option value="">Any email</option><option value="with">Has an email address</option><option value="without">No email address yet</option>
         </select>
-        <select className="field w-auto" value={focusFilter} onChange={e => setFocusFilter(e.target.value)} aria-label="Account focus">
-          <option value="">All focus</option>
+        <select className="field w-auto" value={focusFilter} onChange={e => setFocusFilter(e.target.value)} aria-label="Account priority">
+          <option value="">All priorities</option>
           {FOCUS.map(f => <option key={f.value} value={f.value}>{f.icon} {f.value}</option>)}
-          <option value=":any">Any focus set</option>
+          <option value=":any">Top priority or Must watch</option>
         </select>
         <select className="field w-auto" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} aria-label="Source">
           <option value="">All sources</option>
@@ -252,7 +255,7 @@ export default function Contacts({ openNew, onNewHandled }: { openNew?: boolean;
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[1250px] text-xs">
             <thead><tr>
-              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Based in</th><th className="th">Focus</th><th className="th">Source</th><th className="th">Stage</th>
+              <th className="th w-8"></th><th className="th">Name</th><th className="th">Job title</th><th className="th">Company</th><th className="th">Based in</th><th className="th">Account priority</th><th className="th">Source</th><th className="th">Stage</th>
               <th className="th">Email</th><th className="th">Phone</th><th className="th">LinkedIn</th><th className="th">Campaign</th><th className="th w-10"></th>
             </tr></thead>
             <tbody>

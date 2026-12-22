@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Activity, BarChart3, ChevronDown, Contact as ContactIcon, FileBarChart, KeyRound, LogOut, Menu, Plus, Settings, Target, X, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Gauge, ChevronDown, Contact as ContactIcon, FileBarChart, KeyRound, LogOut, Menu, Plus, Settings, Target, X, type LucideIcon } from 'lucide-react';
 import { isConfigured, supabase } from './lib/supabase';
 import { ToastProvider, Spinner } from './components/ui';
 import Login, { SetPassword } from './views/Login';
@@ -13,17 +13,20 @@ import ServiceLines from './views/ServiceLines';
 import WeeklyReport from './views/WeeklyReport';
 import Campaign from './views/Campaign';
 import ScoringParameters from './views/ScoringParameters';
+import ScoringPlaybook from './views/ScoringPlaybook';
+import { loadPlaybook } from './lib/playbookStore';
 import UsageCost from './views/UsageCost';
 
-export type View = 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report' | 'campaign' | 'scoring' | 'usage';
+export type View = 'feed' | 'pipeline' | 'contacts' | 'services' | 'assistant' | 'sources' | 'report' | 'campaign' | 'scoring' | 'playbook' | 'usage';
 
-// Four tabs, kept simple: Intelligence Radar, Pipeline (accounts and their contacts), Report, Admin (admins only).
-export type TabId = 'radar' | 'pipeline' | 'report' | 'admin';
+// Five tabs, kept simple: Intelligence Radar, Pipeline (accounts and their contacts), Scoring (the ICP ready reckoner), Report, Admin (admins only).
+export type TabId = 'radar' | 'pipeline' | 'scoring' | 'report' | 'admin';
 export const TABS: { id: TabId; label: string; icon: LucideIcon; adminOnly?: boolean; views: { id: View; label: string }[] }[] = [
   { id: 'radar', label: 'Intelligence Radar', icon: Activity, views: [{ id: 'feed', label: 'QA signals' }, { id: 'assistant', label: 'Research a company' }] },
   { id: 'pipeline', label: 'Pipeline', icon: Target, views: [{ id: 'pipeline', label: 'Accounts' }, { id: 'contacts', label: 'Contacts' }, { id: 'campaign', label: 'Email campaign' }] },
+  { id: 'scoring', label: 'Scoring', icon: Gauge, views: [{ id: 'playbook', label: 'ICP, personas and scoring' }] },
   { id: 'report', label: 'Report', icon: FileBarChart, views: [{ id: 'report', label: 'Weekly report' }] },
-  { id: 'admin', label: 'Admin', icon: Settings, adminOnly: true, views: [{ id: 'sources', label: 'Data sources' }, { id: 'scoring', label: 'Scoring' }, { id: 'usage', label: 'Usage & cost' }, { id: 'services', label: 'Our product' }] },
+  { id: 'admin', label: 'Admin', icon: Settings, adminOnly: true, views: [{ id: 'sources', label: 'Data sources' }, { id: 'scoring', label: 'News scoring' }, { id: 'usage', label: 'Usage & cost' }, { id: 'services', label: 'Our product' }] },
 ];
 const tabOf = (v: View) => TABS.find(t => t.views.some(x => x.id === v)) ?? TABS[0];
 
@@ -57,7 +60,7 @@ export default function App() {
   useEffect(() => {
     if (!userId) { setIsMember(null); return; }
     supabase.from('team_members').select('user_id, role').eq('user_id', userId).maybeSingle()
-      .then(({ data }) => { setIsMember(!!data); setIsAdmin(data?.role === 'admin'); });
+      .then(({ data }) => { setIsMember(!!data); setIsAdmin(data?.role === 'admin'); if (data) loadPlaybook(); });
   }, [userId]);
 
   useEffect(() => {
@@ -189,6 +192,7 @@ export default function App() {
             {view === 'report' && <WeeklyReport />}
             {view === 'campaign' && <Campaign />}
             {view === 'scoring' && <ScoringParameters />}
+            {view === 'playbook' && <ScoringPlaybook />}
             {view === 'usage' && <UsageCost />}
           </div>
         </main>

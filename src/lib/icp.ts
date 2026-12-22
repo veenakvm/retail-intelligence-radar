@@ -81,10 +81,10 @@ export function whoTheyAre(title: string | null | undefined): WhoTheyAre {
   const m = icpMatch(title);
   const t = (title ?? '').toLowerCase();
   if (m.fit === 'full') {
-    if (m.slot === 1) return { label: 'Decision maker', tone: 'buyer', rank: 1 };
-    if (m.slot === 2) return { label: 'Engineering buyer', tone: 'buyer', rank: 2 };
+    if (m.slot === 1) return { label: 'Economic buyer', tone: 'buyer', rank: 1 };
+    if (m.slot === 2) return { label: 'Primary buyer (engineering)', tone: 'buyer', rank: 2 };
     if (m.slot === 3 || m.slot === 4) return { label: 'QA buyer', tone: 'buyer', rank: m.slot };
-    if (m.slot === 5) return { label: 'Champion: best first contact', tone: 'champion', rank: 5 };
+    if (m.slot === 5) return { label: 'Technical champion: best first contact', tone: 'champion', rank: 5 };
     return { label: 'Champion', tone: 'champion', rank: 6 };
   }
   if (m.fit === 'partial') return { label: 'Possible fit: one level down', tone: 'maybe', rank: 7 };

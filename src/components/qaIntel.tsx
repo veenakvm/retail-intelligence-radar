@@ -1,23 +1,34 @@
 import { Check, Star, X } from 'lucide-react';
 import { whoTheyAre } from '../lib/icp';
-import { ICP_CRITERIA, REACHABLE, TIERS, icpScore, tierFor } from '../lib/verticals';
+import { PRIORITIES, isGcc, priorityFor, scoreAccount } from '../lib/icpPlaybook';
+import { getPlaybook } from '../lib/playbookStore';
 import type { Opportunity } from '../lib/types';
 
 type WithContacts = Opportunity & { contacts?: { role: string; do_not_contact?: boolean }[] };
 
-/** Live ICP score out of 50: the lookup's criteria plus buyer and champion from the current contacts. */
+/** Live account score out of 100 from the Scoring tab's criteria (research evidence + buyer and champion from the current contacts), and its priority. */
 export function icpOf(o: WithContacts) {
+  const pb = getPlaybook();
   const ranks = (o.contacts ?? []).filter(c => !c.do_not_contact).map(c => whoTheyAre(c.role).rank);
-  const live = icpScore(o.icp_breakdown, ranks);
-  const score = live.score ?? o.icp_score ?? null;
-  return { ...live, score, tier: tierFor(score) };
+  const live = scoreAccount(o, ranks, pb);
+  const p = priorityFor(live.score, pb);
+  return { ...live, gcc: isGcc(o), tier: p ? { name: p.name, badge: p.badge, icon: p.icon, meaning: p.meaning(pb.thresholds) } : null };
 }
-export const tierRank = (o: WithContacts) => { const t = icpOf(o).tier; return t ? TIERS.findIndex(x => x.name === t.name) : TIERS.length; };
+export const priorityName = (o: WithContacts) => icpOf(o).tier?.name;
+export const tierRank = (o: WithContacts) => { const t = icpOf(o).tier; return t ? PRIORITIES.findIndex(x => x.name === t.name) : PRIORITIES.length; };
 
 export function TierBadge({ o, withScore = true }: { o: WithContacts; withScore?: boolean }) {
   const { score, tier } = icpOf(o);
-  if (!tier) return <span className="rounded-full bg-gray-50 px-1.5 py-0.5 text-[10px] font-semibold text-gray-400" title="QA research not done yet">Not researched</span>;
-  return <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${tier.badge}`} title={tier.meaning}>{tier.name}{withScore ? ` · ${score}/50` : ''}</span>;
+  if (!tier) return <span className="rounded-full bg-gray-50 px-1.5 py-0.5 text-[10px] font-semibold text-gray-400" title="QA research not done yet">Not scored</span>;
+  return <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${tier.badge}`} title={tier.meaning}>{tier.icon} {tier.name}{withScore ? ` · ${score}` : ''}</span>;
+}
+
+/** Open QA roles, from the account lookup (count, titles and where), or the older Yes / No. */
+export function QaHiring({ o }: { o: Opportunity }) {
+  const detail = o.intel?.qa_hiring, yes = o.icp_breakdown?.qa_hiring_now?.met ?? (o.hiring_qa === 'Yes' ? true : o.hiring_qa === 'No' ? false : null);
+  if (yes == null && !detail) return <span className="text-[11px] text-gray-400">Not checked</span>;
+  return <div className="text-[11px]"><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${yes ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600'}`}>{yes ? 'Hiring' : 'No open roles'}</span>
+    {detail && <p className="mt-0.5 line-clamp-2 text-gray-600" title={detail}>{detail}</p>}</div>;
 }
 
 export function Category({ o }: { o: Opportunity }) {
@@ -40,9 +51,9 @@ export function Stars({ value, onChange, size = 'h-3.5 w-3.5' }: { value?: numbe
   );
 }
 
-/** The QA/QE intelligence on an account: why now, tech landscape, launches, and the 50-point score with evidence. */
+/** The QA/QE intelligence on an account: why now, QA hiring, app quality, tech landscape, launches, and the score with evidence. */
 export function QaIntelSection({ o, onRate }: { o: WithContacts; onRate: (patch: Partial<Opportunity>, msg: string) => void }) {
-  const { score, tier, buyer, champion } = icpOf(o);
+  const icp = icpOf(o), { score, tier } = icp;
   const row = (label: string, value?: string) => value ? <div><div className="label">{label}</div><p className="whitespace-pre-line text-xs text-gray-700">{value}</p></div> : null;
   return (
     <section className="mb-4 space-y-3 rounded-xl border-2 border-brand-100 bg-brand-50/30 p-3">
@@ -63,16 +74,17 @@ export function QaIntelSection({ o, onRate }: { o: WithContacts; onRate: (patch:
       {row('Technology landscape', o.tech_landscape)}
       {row('Release cadence', o.release_cadence)}
       {row('Funding / acquisitions', o.funding)}
+      {(o.intel?.qa_hiring || o.hiring_qa) && <div><div className="label">QA hiring</div><QaHiring o={o} /></div>}
+      {row('App quality in public (app stores, outages)', o.intel?.app_quality)}
+      {row('Who tests today, and with what', o.intel?.test_setup)}
       {o.icp_breakdown && (
-        <details className="rounded-lg bg-white p-2 text-[11px]">
-          <summary className="cursor-pointer font-semibold">ICP score {score}/50{tier ? ` · ${tier.name} (${tier.meaning})` : ''}</summary>
+        <details className="rounded-lg bg-white p-2 text-[11px]" open>
+          <summary className="cursor-pointer font-semibold">Score {score}/100 ({icp.points} of {icp.max} points checked){tier ? ` · ${tier.name}: ${tier.meaning}` : ''}{icp.gcc ? ' · GCC scorecard' : ''}</summary>
           <ul className="mt-2 space-y-1.5">
-            {ICP_CRITERIA.map(c => { const b = o.icp_breakdown?.[c.key]; return (
-              <li key={c.key} className="flex gap-1.5">{b?.met ? <Check className="mt-0.5 h-3 w-3 shrink-0 text-teal-600" /> : <X className="mt-0.5 h-3 w-3 shrink-0 text-gray-400" />}
-                <span><b>{c.label}</b> ({b?.met ? c.points : 0}/{c.points}){b?.evidence ? <span className="text-gray-500"> · {b.evidence}</span> : null}</span></li>); })}
-            {REACHABLE.map(c => { const met = c.key === 'reachable_buyer' ? buyer : champion; return (
-              <li key={c.key} className="flex gap-1.5">{met ? <Check className="mt-0.5 h-3 w-3 shrink-0 text-teal-600" /> : <X className="mt-0.5 h-3 w-3 shrink-0 text-gray-400" />}
-                <span><b>{c.label}</b> ({met ? c.points : 0}/{c.points})<span className="text-gray-500"> · from the contacts on this account</span></span></li>); })}
+            {icp.items.map(({ c, met, evidence }) => (
+              <li key={c.key} className="flex gap-1.5">{met ? <Check className="mt-0.5 h-3 w-3 shrink-0 text-teal-600" /> : <X className={`mt-0.5 h-3 w-3 shrink-0 ${met === null ? 'text-gray-200' : 'text-gray-400'}`} />}
+                <span><b>{c.label}</b> ({met ? c.points : 0}/{c.points}){c.exclusive ? <span className="ml-1 rounded bg-violet-50 px-1 text-[9px] font-semibold text-violet-700">not in LinkedIn / Apollo</span> : null}
+                  <span className="text-gray-500"> · {met === null ? 'not checked yet: “Look up again” checks it' : c.check !== 'research' ? 'from the contacts on this account' : evidence}</span></span></li>))}
           </ul>
         </details>
       )}

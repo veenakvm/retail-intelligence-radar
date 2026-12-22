@@ -13,12 +13,13 @@ import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
 import { PipelineAgencyExportDialog } from '../components/agencyExport';
 import { whoTheyAre } from '../lib/icp';
 import { RETAIL_DIVISIONS } from '../lib/divisions';
-import { TIERS, VERTICALS } from '../lib/verticals';
-import { Category, QaIntelSection, Stars, TierBadge, icpOf, tierRank } from '../components/qaIntel';
+import { PRIORITIES as PRIORITY_LEVELS } from '../lib/icpPlaybook';
+import { usePlaybook } from '../lib/playbookStore';
+import { Category, QaHiring, QaIntelSection, Stars, TierBadge, icpOf, tierRank } from '../components/qaIntel';
 import { UploadAccountsDialog } from '../components/uploadAccounts';
 import { AddToCampaignDialog } from '../components/campaignAdd';
 import { FocusSourceCards, countBy } from '../components/focusCards';
-import { DATES, FOCUS, SOURCES, focusOf, focusRank, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
+import { DATES, SOURCES, followUpDue, fmtDay, sourceOf, sourceStyle, type DateKey } from '../lib/focus';
 
 const STAGE_ACCENT: Record<string, string> = {
   Research: 'bg-gray-400',
@@ -32,32 +33,21 @@ type ContactLite = { full_name: string; role: string; linkedin_url: string; do_n
 type OppWithCount = Opportunity & { contacts?: ContactLite[] };
 
 const FLAG_MIGRATION = 'Run supabase/migrations/019_focus_dates.sql in Supabase first.';
-const isMigrationError = (m: string) => /focus|_date|source|must_/.test(m) && /column|schema cache/.test(m);
-function FocusBadge({ v }: { v?: string }) {
-  const f = focusOf(v);
-  return f ? <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`} title={f.meaning}>{f.icon} {f.value}</span> : null;
-}
+const isMigrationError = (m: string) => /_date|source|must_/.test(m) && /column|schema cache/.test(m);
 function SourceBadge({ o }: { o: Opportunity }) {
   const v = sourceOf(o);
   return <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${sourceStyle(v)}`} title={SOURCES.find(x => x.value === v)?.meaning}>{v}</span>;
 }
-function FocusSelect({ value, onChange, className = '' }: { value?: string; onChange: (v: string) => void; className?: string }) {
-  return (
-    <select className={`field py-1 text-xs font-semibold ${focusOf(value)?.badge ?? ''} ${className}`} value={value ?? ''} onChange={e => onChange(e.target.value)} aria-label="Focus" title={focusOf(value)?.meaning}>
-      <option value="" className="bg-white text-gray-800">— No focus —</option>
-      {FOCUS.map(f => <option key={f.value} value={f.value} title={f.meaning} className="bg-white text-gray-800">{f.icon} {f.value}</option>)}
-    </select>
-  );
-}
-/** What each focus level and source means (shown above the pipeline). */
+/** What each priority and source means (shown above the pipeline). */
 function FocusLegend() {
+  const pb = usePlaybook();
   return (
     <details className="card mb-3 p-3 text-xs">
-      <summary className="cursor-pointer font-semibold text-gray-700">What do Focus and Source mean?</summary>
+      <summary className="cursor-pointer font-semibold text-gray-700">What do Top priority, Must watch and Source mean?</summary>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
-        <div><p className="mb-1 font-semibold">Focus (the team’s call, most important first)</p>
-          <ul className="space-y-1">{FOCUS.map(f => <li key={f.value} className="flex items-start gap-2"><FocusBadge v={f.value} /><span className="text-gray-600">{f.meaning}</span></li>)}</ul>
-          <p className="mt-1 text-gray-500">Priority (High / Medium / Low) is separate: it comes from the fit score.</p></div>
+        <div><p className="mb-1 font-semibold">Priority (from the account score out of 100)</p>
+          <ul className="space-y-1">{PRIORITY_LEVELS.map(f => <li key={f.name} className="flex items-start gap-2"><span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${f.badge}`}>{f.icon} {f.name}</span><span className="text-gray-600">{f.meaning(pb.thresholds)}</span></li>)}</ul>
+          <p className="mt-1 text-gray-500">The score and its criteria are on the <b>Scoring</b> tab, where the team can change them. Open an account to see the evidence for each point.</p></div>
         <div><p className="mb-1 font-semibold">Source (where the account came from)</p>
           <ul className="space-y-1">{SOURCES.map(x => <li key={x.value} className="flex items-start gap-2"><span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${x.badge}`}>{x.value}</span><span className="text-gray-600">{x.meaning}</span></li>)}</ul>
           <p className="mb-1 mt-2 font-semibold">Dates the team enters</p>
@@ -73,6 +63,7 @@ function DateInput({ value, onChange, due }: { value?: string | null; onChange: 
 export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean; onNewHandled?: () => void }) {
   const toast = useToast();
   const team = useTeam();
+  const pb = usePlaybook();
   const [layout, setLayout] = useState<'board' | 'table'>(() => (localStorage.getItem('pipelineLayout') as 'board' | 'table') || 'board');
   const [q, setQ] = useState('');
   const [me, setMe] = useState<string | null>(null);
@@ -123,15 +114,15 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   }, []);
 
   const rows = useMemo(() => (data ?? []).filter(o =>
-    (!filters.tier || (filters.tier === ':none' ? !icpOf(o).tier : icpOf(o).tier?.name === filters.tier)) &&
+    (!filters.tier || (filters.tier === ':none' ? !icpOf(o).tier : filters.tier === ':hiring' ? (o.icp_breakdown?.qa_hiring_now?.met ?? o.hiring_qa === 'Yes') : icpOf(o).tier?.name === filters.tier)) &&
     (!filters.vertical || (filters.vertical.includes('|') ? `${o.vertical}|${o.subcategory}` === filters.vertical : o.vertical === filters.vertical)) &&
     (!filters.owner || (filters.owner === 'me' ? o.owner_id === me : filters.owner === 'none' ? !o.owner_id : o.owner_id === filters.owner)) &&
     (!filters.stage || (filters.stage === 'open' ? o.stage !== 'Closed' : o.stage === filters.stage)) &&
     (!filters.source || sourceOf(o) === filters.source) &&
-    (!filters.focus || (filters.focus === ':any' ? !!focusOf(o.focus) : filters.focus === ':due' ? followUpDue(o) : o.focus === filters.focus)) &&
+    (!filters.focus || (filters.focus === ':due' ? followUpDue(o) : true)) &&
     (!q || [o.company, o.trigger, o.fit, o.next_action, o.notes].join(' ').toLowerCase().includes(q.toLowerCase())))
-    // Must win first, then Hot lead, Must close; then Top Target, Tier 2…; then the sales rating.
-    .sort((a, b) => focusRank(a.focus) - focusRank(b.focus) || tierRank(a) - tierRank(b) || (b.sales_rating ?? 0) - (a.sales_rating ?? 0)), [data, filters, me, q]);
+    // Top priority first, then Must watch, Nurture, not scored; then the higher score, then the sales rating.
+    .sort((a, b) => tierRank(a) - tierRank(b) || (icpOf(b).score ?? -1) - (icpOf(a).score ?? -1) || (b.sales_rating ?? 0) - (a.sales_rating ?? 0)), [data, filters, me, q, pb]);
 
   const memberName = (id: string | null) => {
     const m = team.data?.find(t => t.user_id === id);
@@ -152,8 +143,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   };
 
   const exportCsv = () => downloadCsv(`opportunity-pipeline-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Company', 'ICP tier', 'ICP score (of 50)', 'Category', 'Sub-category', 'Why they may need QA now', 'Sales rating', 'Focus', 'Source', 'Next follow-up', 'Expected close', 'Last contacted', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
-    rows.map(o => [o.company, icpOf(o).tier?.name ?? '', icpOf(o).score ?? '', o.vertical ?? '', o.subcategory ?? '', o.qa_reason ?? '', o.sales_rating ?? '', o.focus ?? '', sourceOf(o), o.next_followup_date ?? '', o.expected_close_date ?? '', o.last_contacted_date ?? '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
+    ['Company', 'Priority', 'Score (of 100)', 'Category', 'Sub-category', 'Why they may need QA now', 'QA hiring', 'Sales rating', 'Source', 'Next follow-up', 'Expected close', 'Last contacted', 'Trigger', 'Fit', 'Priority', 'Stage', 'Owner', 'Next action', 'Notes', 'Contacts', 'News link', 'Updated'],
+    rows.map(o => [o.company, icpOf(o).tier?.name ?? '', icpOf(o).score ?? '', o.vertical ?? '', o.subcategory ?? '', o.qa_reason ?? '', o.intel?.qa_hiring || o.hiring_qa || '', o.sales_rating ?? '', sourceOf(o), o.next_followup_date ?? '', o.expected_close_date ?? '', o.last_contacted_date ?? '', o.trigger, o.fit, o.priority, o.stage, memberName(o.owner_id), o.next_action, o.notes, (o.contacts ?? []).map(c => c.full_name).join('; '), o.signal?.url, o.updated_at.slice(0, 10)]));
 
   const open = rows.find(o => o.id === openId) ?? (data ?? []).find(o => o.id === openId);
   const closing = (data ?? []).find(o => o.id === closingId);
@@ -162,7 +153,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
   return (
     <>
       <PageHeader eyebrow="Pipeline" title={<>Opportunity Pipeline <span className="ml-1 rounded-full bg-brand-50 px-2.5 py-0.5 align-middle text-sm font-bold text-brand-600">{(data ?? []).length}</span></>}
-        sub={data ? `${data.filter(o => o.stage !== 'Closed').length} open · ${data.filter(o => o.stage !== 'Closed' && o.priority === 'High').length} high priority · ${data.filter(o => o.account_type === 'Existing client').length} existing clients · ${data.reduce((t, o) => t + (o.contacts?.length ?? 0), 0)} contacts` : 'Shared with the whole team.'}
+        sub={data ? `${data.filter(o => o.stage !== 'Closed').length} open · ${data.filter(o => o.stage !== 'Closed' && icpOf(o).tier?.name === 'Top priority').length} top priority · ${data.filter(o => o.account_type === 'Existing client').length} existing clients · ${data.reduce((t, o) => t + (o.contacts?.length ?? 0), 0)} contacts` : 'Shared with the whole team.'}
         actions={<>
           <button className="btn-primary" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add opportunity</button>
           <button className="btn" onClick={() => setUploading(true)}><Upload className="h-3.5 w-3.5" /> Upload accounts</button>
@@ -172,21 +163,22 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
 
       {data && (
         <div className="mb-3">
-          <FocusSourceCards counts={countBy(data, o => o.focus, sourceOf)} activeFocus={filters.focus} activeSource={filters.source}
-            onFocus={v => setFilter('focus', v)} onSource={v => setFilter('source', v)} />
+          <FocusSourceCards counts={countBy(data, o => icpOf(o).tier?.name, sourceOf)} activeFocus={filters.tier} activeSource={filters.source}
+            onFocus={v => setFilter('tier', v)} onSource={v => setFilter('source', v)} />
         </div>
       )}
       <FocusLegend />
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <input className="field min-w-[200px] flex-1" value={q} onChange={e => setQ(e.target.value)} placeholder="Search account, trigger, notes…" />
-        <select className="field w-auto py-1.5 text-xs" value={filters.tier} onChange={e => setFilter('tier', e.target.value)} aria-label="ICP tier">
-          <option value="">All tiers</option>
-          {TIERS.map(t => <option key={t.name} value={t.name}>{t.name} ({t.meaning.split(':')[0]})</option>)}
-          <option value=":none">Not researched yet</option>
+        <select className="field w-auto py-1.5 text-xs" value={filters.tier} onChange={e => setFilter('tier', e.target.value)} aria-label="Priority">
+          <option value="">All priorities</option>
+          {PRIORITY_LEVELS.map(t => <option key={t.name} value={t.name}>{t.icon} {t.name}</option>)}
+          <option value=":hiring">Hiring QA now</option>
+          <option value=":none">Not scored yet</option>
         </select>
         <select className="field w-auto max-w-[220px] py-1.5 text-xs" value={filters.vertical} onChange={e => setFilter('vertical', e.target.value)} aria-label="Category">
           <option value="">All categories</option>
-          {VERTICALS.map(v => <optgroup key={v.name} label={v.name}><option value={v.name}>All {v.name}</option>{v.subcategories.map(sc => <option key={sc} value={`${v.name}|${sc}`}>{sc}</option>)}</optgroup>)}
+          {pb.verticals.map(v => <optgroup key={v.name} label={v.name}><option value={v.name}>All {v.name}</option>{v.subcategories.split(';').map(x => x.trim()).filter(Boolean).map(sc => <option key={sc} value={`${v.name}|${sc}`}>{sc}</option>)}</optgroup>)}
         </select>
         <select className="field w-auto py-1.5 text-xs" value={filters.owner} onChange={e => setFilter('owner', e.target.value)} aria-label="Owner">
           <option value="">All owners</option>
@@ -199,10 +191,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <option value="open">All open (not closed)</option>
           {STAGES.map(st => <option key={st} value={st}>{st}</option>)}
         </select>
-        <select className="field w-auto py-1.5 text-xs" value={filters.focus} onChange={e => setFilter('focus', e.target.value)} aria-label="Focus">
-          <option value="">All focus</option>
-          {FOCUS.map(f => <option key={f.value} value={f.value}>{f.icon} {f.value}</option>)}
-          <option value=":any">Any focus set</option>
+        <select className="field w-auto py-1.5 text-xs" value={filters.focus} onChange={e => setFilter('focus', e.target.value)} aria-label="Follow-up">
+          <option value="">Any follow-up date</option>
           <option value=":due">Follow-up due (today or past)</option>
         </select>
         <select className="field w-auto py-1.5 text-xs" value={filters.source} onChange={e => setFilter('source', e.target.value)} aria-label="Source">
@@ -230,14 +220,12 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
           <b>{picked.size} account{picked.size === 1 ? '' : 's'} selected</b>
           <button className="btn-primary" onClick={() => setAgency(true)}><Send className="h-3.5 w-3.5" /> Export selected for agency</button>
           <button className="btn" onClick={() => setCampaign(true)}><Mail className="h-3.5 w-3.5" /> Add to email campaign</button>
-          <select className="field w-auto py-1.5 text-xs" value="" aria-label="Set focus or source for the selected accounts"
+          <select className="field w-auto py-1.5 text-xs" value="" aria-label="Set the source for the selected accounts"
             onChange={e => {
               const [k, v] = e.target.value.split('|'), n = picked.size;
-              if (k === 'focus') bulk({ focus: v }, v ? `${n} marked ${v}` : `Focus cleared on ${n}`);
-              else if (k === 'source') bulk({ source: v }, `${n} set to ${v}`);
+              if (k === 'source') bulk({ source: v }, `${n} set to ${v}`);
             }}>
             <option value="">Mark selected…</option>
-            <optgroup label="Focus">{FOCUS.map(f => <option key={f.value} value={`focus|${f.value}`}>{f.icon} {f.value}</option>)}<option value="focus|">Clear focus</option></optgroup>
             <optgroup label="Source">{SOURCES.map(x => <option key={x.value} value={`source|${x.value}`}>{x.value}</option>)}</optgroup>
           </select>
           <button className="btn ml-auto" onClick={() => savePicked(new Set())}>Clear selection</button>
@@ -290,7 +278,7 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                           </span>
                         </div>
                         <Category o={o} />
-                        <div className="mt-1 flex flex-wrap items-center gap-1"><FocusBadge v={o.focus} /><SourceBadge o={o} />{o.sales_rating ? <Stars value={o.sales_rating} size="h-3 w-3" /> : null}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1"><SourceBadge o={o} />{(o.icp_breakdown?.qa_hiring_now?.met ?? o.hiring_qa === 'Yes') && <span className="rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={o.intel?.qa_hiring}>Hiring QA</span>}{o.sales_rating ? <Stars value={o.sales_rating} size="h-3 w-3" /> : null}</div>
                         {(o.next_followup_date || o.expected_close_date) && <p className="mt-1 text-[10px] text-gray-500">{o.next_followup_date && <span className={followUpDue(o) ? 'font-semibold text-red-600' : ''}>Follow up {fmtDay(o.next_followup_date)}</span>}{o.next_followup_date && o.expected_close_date && ' · '}{o.expected_close_date && <>Close {fmtDay(o.expected_close_date)}</>}</p>}
                         {o.qa_reason ? <p className="mt-1 line-clamp-3 text-[11px] text-gray-700"><b className="text-brand-600">QA:</b> {o.qa_reason}</p> : o.trigger && <p className="mt-1 line-clamp-2 text-[11px] text-gray-600">{o.trigger}</p>}
                         {o.next_action && <p className="mt-2 line-clamp-2 text-[11px] text-gray-500"><span className="font-semibold text-gray-600">Next:</span> {o.next_action}</p>}
@@ -318,10 +306,10 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                 <th className="th w-8"><input type="checkbox" className="accent-brand-500" aria-label="Select all accounts shown"
                   checked={rows.length > 0 && rows.every(o => picked.has(o.id))}
                   onChange={e => { const n = new Set(picked); rows.forEach(o => (e.target.checked ? n.add(o.id) : n.delete(o.id))); savePicked(n); }} /></th>
-                <th className="th">Account · category</th><th className="th">ICP tier</th><th className="th">Why they may need QA now</th><th className="th">Sales rating</th><th className="th">Focus</th><th className="th">Key people</th><th className="th">Stage</th><th className="th">Owner</th><th className="th" title={DATES[0].hint}>{DATES[0].label}</th>
+                <th className="th">Account · category</th><th className="th">Priority · score</th><th className="th">Why they may need QA now</th><th className="th">QA hiring</th><th className="th">Sales rating</th><th className="th">Key people</th><th className="th">Stage</th><th className="th">Owner</th><th className="th" title={DATES[0].hint}>{DATES[0].label}</th>
                 {moreCols && <><th className="th">Source</th>{DATES.slice(1).map(d => <th key={d.key} className="th" title={d.hint}>{d.label}</th>)}<th className="th">Retail division</th><th className="th">Trigger / hypothesis</th>
                 <th className="th">Annual revenue</th><th className="th">Employees</th><th className="th">Headquarters · locations</th><th className="th">GCC</th><th className="th">Hiring for QA</th>
-                <th className="th">Priority</th><th className="th">Next action</th></>}
+                <th className="th">News fit band</th><th className="th">Next action</th></>}
               </tr>
             </thead>
             <tbody>
@@ -336,8 +324,8 @@ export default function Pipeline({ openNew, onNewHandled }: { openNew?: boolean;
                   </td>
                   <td className="td"><TierBadge o={o} /></td>
                   <td className="td max-w-[320px] text-xs">{o.qa_reason || <span className="text-gray-400">{o.qa_checked_at ? 'No QA evidence found' : '—'}</span>}</td>
+                  <td className="td min-w-[150px] max-w-[220px]"><QaHiring o={o} /></td>
                   <td className="td"><Stars value={o.sales_rating} onChange={v => update(o.id, { sales_rating: v }, v ? `${o.company}: rated ${v} of 5` : 'Rating cleared')} /></td>
-                  <td className="td"><FocusSelect className="w-[170px]" value={o.focus} onChange={v => update(o.id, { focus: v }, v ? `${o.company}: ${v}` : 'Focus cleared')} /></td>
                   <td className="td min-w-[170px]">
                     {o.poc && <PocLine poc={o.poc} />}
                     <PeopleList people={o.contacts ?? []} skip={o.poc?.full_name} onMore={() => setOpenId(o.id)} />
@@ -527,13 +515,13 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
       <QaIntelSection o={opp} onRate={onUpdate} />
       <div className="mb-4 grid grid-cols-3 gap-2">
         <div><label className="label">Stage</label><StageSelect value={opp.stage} onChange={v => onUpdate({ stage: v }, 'Stage updated')} /></div>
-        <div><label className="label">Priority</label><PrioritySelect value={opp.priority} onChange={v => onUpdate({ priority: v }, 'Priority updated')} /></div>
+        <div><label className="label">News fit band</label><PrioritySelect value={opp.priority} onChange={v => onUpdate({ priority: v }, 'News fit band updated')} /></div>
         <div><label className="label">Owner</label><OwnerSelect team={team} value={opp.owner_id} onChange={v => onUpdate({ owner_id: v }, 'Owner updated')} /></div>
       </div>
       <div className="mb-4 space-y-2 rounded-lg border border-line p-3 text-xs">
         <div className="grid grid-cols-2 gap-2">
-          <div><label className="label">Focus</label><FocusSelect className="w-full" value={opp.focus} onChange={v => onUpdate({ focus: v }, v ? `Marked ${v}` : 'Focus cleared')} />
-            {focusOf(opp.focus) && <p className="mt-1 text-[11px] text-gray-500">{focusOf(opp.focus)!.meaning}</p>}</div>
+          <div><label className="label">Priority</label><TierBadge o={opp} />
+            {icpOf(opp).tier && <p className="mt-1 text-[11px] text-gray-500">{icpOf(opp).tier!.meaning}</p>}</div>
           <div><label className="label">Source</label>
             <select className="field w-full py-1 text-xs" value={sourceOf(opp)} onChange={e => onUpdate({ source: e.target.value }, 'Source updated')}>
               {SOURCES.map(x => <option key={x.value} value={x.value}>{x.value}</option>)}

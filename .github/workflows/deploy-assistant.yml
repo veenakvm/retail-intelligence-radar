@@ -3,7 +3,7 @@ name: Deploy AI functions
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/**', 'src/lib/serviceLines.ts', 'src/lib/icp.ts', 'src/lib/algoqa.ts', 'src/lib/aiPricing.ts']
+    paths: ['supabase/functions/**', 'src/lib/serviceLines.ts', 'src/lib/icp.ts', 'src/lib/algoqa.ts', 'src/lib/aiPricing.ts', 'src/lib/icpPlaybook.ts']
   workflow_dispatch:
 
 jobs:
@@ -31,6 +31,7 @@ jobs:
           # The outreach function shares the service-line definitions with the web app.
           cp src/lib/serviceLines.ts supabase/functions/outreach/serviceLines.ts
           cp src/lib/algoqa.ts supabase/functions/outreach/algoqa.ts
+          cp src/lib/icpPlaybook.ts supabase/functions/outreach/icpPlaybook.ts
           supabase functions deploy outreach --yes --project-ref "$PROJECT_REF" --no-verify-jwt
           cp src/lib/serviceLines.ts supabase/functions/workflows/serviceLines.ts
           supabase functions deploy workflows --yes --project-ref "$PROJECT_REF" --no-verify-jwt
