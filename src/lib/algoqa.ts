@@ -124,9 +124,9 @@ export const valueFor = (division?: string | null) => DIVISION_VALUE.find(d => d
 /** The email campaign: a first email and up to four follow-ups, each with its own job. */
 export interface SequenceStep { step: number; day: number; name: string; goal: string; guidance: string; words: string }
 export const EMAIL_SEQUENCE: SequenceStep[] = [
-  { step: 1, day: 0, name: 'First email', words: '70-120 words',
-    goal: 'Earn a reply: one specific fact about them, the pain it suggests for this persona, how algoQA removes it, an easy question.',
-    guidance: 'Open with one dated fact about them from the account facts (QA hiring, app-store complaints or outages, a launch or replatforming, a new tech leader, release cadence). Connect it to the pain it usually creates for this persona, as a hypothesis. One or two sentences in the persona\'s core message on how the algoQA platform with our quality engineers removes it, with one proof point. End with an interest question or a 20-minute look at one of their journeys. No bullet lists. One-line opt-out at the end.' },
+  { step: 1, day: 0, name: 'First email', words: '130-180 words',
+    goal: 'Earn a reply: introduce AlgoShack, say why them, give a striking stat, show what algoQA offers with numbers, ask an easy question.',
+    guidance: 'Follow the EMAIL 1 parts in the system instructions exactly: greeting; a one-sentence introduction with an AlgoShack credential; why I am reaching out (the dated fact about them); one industry stat tied to this persona\'s KPI; two or three concrete things algoQA does for that problem with two AlgoShack numbers (a proof point and the retail case study); a one-word-answer ask; sign-off and opt-out line.' },
   { step: 2, day: 3, name: 'Follow-up 1 · new angle', words: '40-60 words',
     goal: 'A short nudge that adds something new, not "just checking in".',
     guidance: 'Reply in the same thread (subject "Re: ..."). Open with a different, specific pain for their division (from the division value) and one different proof point. End with a yes/no question.' },
