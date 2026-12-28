@@ -210,6 +210,7 @@ export function OutreachDialog({ title, signalId, opportunityId, contact: initia
                   <Block title="Subject" text={fu[i].subject} />
                   <Block title={`Email ${i + 2}`} text={fu[i].body} />
                   {mailto(fu[i].subject, fu[i].body) && <a className="btn-primary inline-flex" href={mailto(fu[i].subject, fu[i].body)!}><Mail className="h-3.5 w-3.5" /> Open in my email app</a>}
+                  {i === 1 && <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">Attach the <a className="font-semibold underline" href={`${import.meta.env.BASE_URL}AlgoShack-Retail-Brochure.pdf`} target="_blank" rel="noreferrer">AlgoShack retail brochure (PDF)</a> to this email. The offer comes from the Scoring tab (Email 3 offer): make sure the team can deliver it before sending.</p>}
                   {i === 2 && fu.length > 3 && fu.slice(3).map((f, j) => <Block key={j} title={`Extra follow-up · day ${f.day} · ${f.subject}`} text={f.body} />)}
                 </div>
               ))}

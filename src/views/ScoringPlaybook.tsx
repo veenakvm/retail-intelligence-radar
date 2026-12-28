@@ -10,7 +10,7 @@ import { ErrorNote, PageHeader, useToast } from '../components/ui';
 
 const SECTIONS = [
   ['priority', 'Priority rules'], ['score', 'Account score'], ['personas', 'Buyer personas'], ['roles', 'Buying committee'], ['verticals', 'Verticals'],
-  ['exclusive', 'Beyond LinkedIn & Apollo'], ['pains', 'Pain points'], ['triggers', 'Buying triggers'], ['say', 'What to say'], ['facts', 'Facts and numbers'], ['negative', 'Not a fit'],
+  ['exclusive', 'Beyond LinkedIn & Apollo'], ['pains', 'Pain points'], ['triggers', 'Buying triggers'], ['say', 'What to say'], ['facts', 'Facts and numbers'], ['offers', 'Email 3 offer'], ['negative', 'Not a fit'],
 ] as const;
 
 /** Text that becomes an input (or a textarea when long) in edit mode. */
@@ -245,6 +245,12 @@ export default function ScoringPlaybook() {
         <Section id="facts" title="Facts and numbers for outreach" edit={edit} onReset={() => reset('facts')}
           sub="Striking industry numbers the drafts may open with when an account's own facts are thin. Keep the source and year in brackets: the drafts quote them and use no other numbers. Add any your team has verified.">
           <Lines edit={edit} rows={pb.facts} onChange={(i, v) => setRow('facts', i, { text: v })} onDel={i => delRow('facts', i)} onAdd={() => addRow('facts', { text: '' })} />
+        </Section>
+
+        <Section id="offers" title="Email 3 offer" edit={edit} onReset={() => reset('offers')}
+          sub="What Email 3 gives the buyer for free, together with the retail brochure. The drafts use the first offer unless the account suggests another. Only list offers the team can deliver.">
+          <Lines edit={edit} rows={pb.offers} onChange={(i, v) => setRow('offers', i, { text: v })} onDel={i => delRow('offers', i)} onAdd={() => addRow('offers', { text: '' })} />
+          <p className="mt-2 text-xs"><a className="font-semibold text-brand-600 hover:underline" href={`${import.meta.env.BASE_URL}AlgoShack-Retail-Brochure.pdf`} target="_blank" rel="noreferrer">Download the retail brochure (PDF)</a> <span className="text-gray-500">to attach to Email 3.</span></p>
         </Section>
 
         <Section id="negative" title="Not a fit (negative ICP)" edit={edit} onReset={() => reset('negative')} sub="Do not spend sales effort on companies that are:">

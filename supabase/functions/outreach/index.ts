@@ -5,7 +5,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { usageRow } from './aiPricing.ts';
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
-import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, valueFor } from './algoqa.ts';
+import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, RETAIL_BROCHURE, valueFor } from './algoqa.ts';
 import { mergePlaybook, personaKeyForTitle, type Playbook } from './icpPlaybook.ts';
 
 const MODEL = Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5';
@@ -33,12 +33,17 @@ ${pb.say.map(x => `- Say: ${x.say}. Avoid: ${x.avoid}.`).join('\n')}
 Industry facts you may quote (with the source in a few words, e.g. "Baymard found…"; no other industry numbers):
 ${(pb.facts ?? []).map(f => `- ${f.text}`).join('\n') || '- (none)'}
 
+${RETAIL_BROCHURE}
+
+Free offers for Email 3 (use the first unless the account facts make another fit better; never promise anything not listed):
+${(pb.offers ?? []).map(o => `- ${o.text}`).join('\n') || '- A 20-minute look at one of their journeys'}
+
 What makes it work (follow strictly). Every email is written TO THIS PERSONA about THEIR numbers, not a description of the company:
 1. HOOK (first line): one specific, dated fact about THEM from the account facts (QA hiring, app-store complaints or outages, a launch or replatforming, a new tech leader, release cadence). If the account facts are thin, open with ONE striking industry number from the list above tied to their business ("Baymard found 17% of shoppers who abandon checkout do so because the site errored. For a sale-driven app like [Company]'s…"). Never open with AlgoShack, never "I came across your company", never summarise what the company does: they know.
 2. HURT (for this persona): what the hook usually costs the KPI THIS persona is measured on (see "Cares about"): a CTO or Budget Holder: revenue at risk and cost of quality; a VP or Head of Engineering: release speed and engineers waiting on regression; a QA head or manager: regression days, script maintenance, defect leakage; a GCC head: scope with the same team. Where the facts allow, give a rough sum framed as a question, not a claim ("If regression takes 3 days before each weekly release, that is roughly 150 engineer-days a year: does that match what you see?"). Never invent their numbers.
 3. HELP (specific): one concrete thing AlgoShack offers that removes that hurt (e.g. algoQA writes and self-heals the tests from your app, runs only the tests a change affects, your Selenium or Playwright scripts stay, our quality engineers sit with your team), plus ONE AlgoShack number from the proof list with "up to".
 4. ASK: one easy question matched to the buying role, answerable in a word ("Worth 20 minutes to see it on your checkout journey?"). No calendar links in the first email.
-5. Make it worth reading: one idea they did not know or had not quantified. Each follow-up uses a DIFFERENT hook (another fact or industry number), a different hurt and a different proof point; email 3 gives something useful for free (a checklist or a 2-line tip they can use without AlgoShack).
+5. Make it worth reading: one idea they did not know or had not quantified. Each follow-up uses a DIFFERENT hook (another fact or industry number), a different hurt and a different proof point; email 3 makes the free offer with the brochure (see the follow-up rules).
 6. Plain, warm, specific English for an Indian or US engineering leader. Short sentences, short paragraphs (1-2 sentences). No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer", "hope this finds you well"), no exclamation marks, no emojis, no bullet lists in the first email.
 7. Subject: 3-6 words naming their KPI or their fact (e.g. "[Company]: regression before sale week", "3 days of regression?"); never "AlgoShack", "demo" or "QA services".
 8. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com. Use the contact's first name if given, otherwise [First name]. One short opt-out line at the end of the first email ("If this isn't on your radar, just say so and I won't follow up.").
@@ -59,7 +64,7 @@ const OUTPUT_SCHEMA = {
     linkedin_followup: STR,
     email_subject: STR,
     email_body: STR,
-    followups: { type: 'array', description: 'Exactly 3 follow-up emails in the same thread (emails 2, 3 and 4): day 3 a new pain angle + a yes/no question; day 8 a useful idea they can use even without AlgoShack (offer a one-page checklist) + proof + a small start (pilot on one app or journey); day 15 a polite close that asks who else owns this.',
+    followups: { type: 'array', description: 'Exactly 3 follow-up emails in the same thread (emails 2, 3 and 4): day 3 a new pain angle + a yes/no question; day 8 THE OFFER: a free, specific thing worth replying for (the Email 3 offer, named, with what they get and how fast), tied to a retail challenge from the brochure that fits them, plus the beauty-retailer case study numbers (6x ROI, 95% coverage), and a line saying the two-page retail brochure is attached; end with a yes/no question to start it (e.g. "Shall I run it on your checkout this week?"); day 15 a polite close that asks who else owns this.',
       items: { type: 'object', additionalProperties: false, required: ['day', 'subject', 'body'], properties: { day: { type: 'integer' }, subject: STR, body: STR } } },
     call_conversation: { type: 'array', description: 'The phone conversation, turn by turn, from the opener to the booked meeting.',
       items: { type: 'object', additionalProperties: false, required: ['stage', 'speaker', 'line'], properties: {

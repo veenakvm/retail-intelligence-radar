@@ -34,6 +34,8 @@ export interface Playbook {
   proof: Line[];
   /** Industry numbers with their source, for the hook in outreach (the drafts use only these). */
   facts: Line[];
+  /** What Email 3 offers for free (the drafts use the first one unless the account suggests another). */
+  offers: Line[];
   negative: Line[];
 }
 
@@ -211,6 +213,11 @@ export const DEFAULT_PLAYBOOK: Playbook = {
     '53% of mobile site visits are abandoned if a page takes longer than 3 seconds to load (Google, The Need for Mobile Speed, 2016)',
     'Poor software quality cost US organisations an estimated $2.41 trillion in 2022 (CISQ, The Cost of Poor Software Quality in the US, 2022)',
     '68% of organisations are using or planning generative AI in quality engineering; 72% of them report faster test automation from it (Capgemini, OpenText and Sogeti, World Quality Report 2024-25)',
+  ].map(text => ({ text })),
+  offers: [
+    'A free Checkout Risk Scan: we run algoQA on one public journey of their website or app (search, product, cart, payment) on Android, iOS and web, and send a one-page report of failures, slow steps and coverage gaps within 5 working days. No access to their systems needed.',
+    'A free 30-minute regression health check with their QA lead: how much of their regression is automated, where scripts break most, and what self-healing would save, written up as a one-page summary.',
+    'A pilot on one journey: algoQA generates and runs the tests for one user journey of their choice in 2 weeks, so they see the coverage and maintenance savings on their own app.',
   ].map(text => ({ text })),
   negative: [
     'Hospitals, health systems, clinics or physician groups, or diagnostic-lab and imaging-centre chains', 'Payers, insurers, TPAs or insurance brokers',

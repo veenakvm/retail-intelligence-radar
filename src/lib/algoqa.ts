@@ -17,7 +17,15 @@ export const PROOF_POINTS = [
   '8+ years in quality engineering, 250+ enterprise engagements, 300+ AI-native quality engineers',
   'Ranked #2 globally among 1,000+ test automation companies; G2 rating 4.9',
   'Runs on-premises or in your cloud: your data stays with you; no lock-in, your scripts stay in your framework',
+  'A leading online beauty retailer (web, Android and iOS): 4,352 test cases and 29,659 test steps automated, 95% test automation coverage, 30+ defects found and 6x ROI compared with traditional automation (AlgoShack retail case study; do not name the retailer)',
 ];
+
+/** From AlgoShack's retail brochure (the two-page PDF reps attach to Email 3). */
+export const RETAIL_BROCHURE = `AlgoShack retail brochure (two pages; the rep attaches it to Email 3):
+- Covers end-to-end automation for e-commerce platforms (Shopify, Magento, WooCommerce, BigCommerce), marketplaces, custom retail portals and apps, payment gateways (Razorpay, Stripe, PayPal), subscription platforms, CMS (Adobe Experience Manager) and inventory systems; UI, API and load automation.
+- Retail testing challenges it names: frequent UI changes that break scripts; complex multi-step journeys and edge cases; consistency across web, mobile and in-store; third-party APIs, payment gateways and logistics; test data and privacy; peak-traffic sale events; AI-driven personalisation; languages and currencies; regression in tight release cycles.
+- algoQA offerings: production-grade scripts (fewer reruns, lower execution cost), self-healing maintenance, regression intelligence (runs only the tests that matter), test-gap identification before release, test management, failure analysis; AI quality checks for AI features (accuracy, grounding, fairness and safety, security probes, drift).
+- Case study: a leading online beauty retailer on web, Android and iOS: 4,352 test cases, 29,659 steps, 95% automation coverage, 30+ defects found, 6x ROI.`;
 
 /** The headline outcomes, for the product page. */
 export const OUTCOMES = [
@@ -122,9 +130,9 @@ export const EMAIL_SEQUENCE: SequenceStep[] = [
   { step: 2, day: 3, name: 'Follow-up 1 · new angle', words: '40-60 words',
     goal: 'A short nudge that adds something new, not "just checking in".',
     guidance: 'Reply in the same thread (subject "Re: ..."). Open with a different, specific pain for their division (from the division value) and one different proof point. End with a yes/no question.' },
-  { step: 3, day: 7, name: 'Follow-up 2 · useful idea', words: '60-90 words',
-    goal: 'Give value before asking: a practical idea they can use even without AlgoShack.',
-    guidance: 'Share one practical idea for their situation, e.g. running only the tests a change affects before a sale, or tracing every test to a requirement. Offer a one-page checklist or a 20-minute review of their current regression. Soft ask.' },
+  { step: 3, day: 7, name: 'Follow-up 2 · free offer and brochure', words: '60-90 words',
+    goal: 'Give them something worth replying for: the free Email 3 offer, with the retail brochure attached.',
+    guidance: 'Name the free offer from the playbook (e.g. the Checkout Risk Scan) and say in one line what they get and how fast. Tie it to one retail challenge from the brochure that fits them, quote the beauty-retailer case study (6x ROI, 95% automation coverage), and say the two-page retail brochure is attached. End with a yes/no question to start it.' },
   { step: 4, day: 14, name: 'Follow-up 3 · proof and a small start', words: '50-80 words',
     goal: 'Build trust and lower the risk of saying yes.',
     guidance: 'Use credibility facts (8+ years, 250+ enterprise engagements, #2 globally among 1,000+ test automation companies, G2 4.9, runs on-premises, no lock-in, scripts stay in your framework). Propose a small start: a pilot on one app or journey. Ask who the right person is if it is not them.' },
