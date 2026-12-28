@@ -10,12 +10,13 @@ function useEscape(onClose: () => void) {
 }
 
 /** Centered dialog for short forms. */
-export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** fill: the dialog stays inside the window (fixed height); its content scrolls inside. */
+export function Dialog({ title, onClose, children, wide, fill }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; fill?: 'fit' | 'full' }) {
   useEscape(onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-navy/40 p-4 sm:items-center" onMouseDown={onClose}>
-      <div className={`card w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} p-5 shadow-xl`} onMouseDown={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="mb-4 flex items-center justify-between">
+    <div className={`fixed inset-0 z-50 flex justify-center bg-navy/40 p-4 ${fill ? 'items-center' : 'items-start overflow-y-auto sm:items-center'}`} onMouseDown={onClose}>
+      <div className={`card w-full ${fill ? `flex ${fill === 'full' ? 'h-[calc(100dvh-2rem)]' : 'max-h-[calc(100dvh-2rem)]'} max-w-4xl flex-col` : wide ? 'max-w-2xl' : 'max-w-lg'} p-5 shadow-xl`} onMouseDown={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <h2 className="text-base font-bold">{title}</h2>
           <button onClick={onClose} className="rounded p-1 text-gray-500 hover:bg-gray-100" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>

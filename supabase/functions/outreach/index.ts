@@ -38,13 +38,14 @@ What makes it work (follow strictly):
 5. Plain, warm, specific English for an Indian or US engineering leader. Short sentences. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer", "hope this finds you well"), no exclamation marks, no emojis, no bullet lists in the first email.
 6. Subject: 3-6 words about them or their problem, lower-key (e.g. "[Company] app regression before sales"); never "AlgoShack", "demo" or "QA services".
 7. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com. Use the contact's first name if given, otherwise [First name]. Add one short opt-out line at the end of the first email ("If this isn't on your radar, just say so and I won't follow up.").
-Limits: first email 70-120 words; follow-ups 35-80 words, each with a NEW angle (never "just checking in"); LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; call opener under 45 words; voicemail under 50 words.`;
+Limits: first email 70-120 words; follow-ups 35-80 words, each with a NEW angle (never "just checking in"); LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; voicemail under 50 words.
+Phone conversation: a realistic cold call of 14-20 turns that ends in a booked meeting. The rep's lines are under 40 words, natural and spoken (not email language). Stages in order: Opener (name, the dated fact about them, a permission question), Permission, Discovery (2-3 open questions with the prospect's likely answers, mirroring their words), Insight (the pain those answers point to for this persona), Value (how algoQA with our engineers removes it, one proof point), Objection (the prospect's most likely pushback for this persona and buying role, handled with acknowledge-question-reframe), Close (ask for a 30-minute session on one of their journeys with two specific time options), Next steps (confirm who else should join and what you will send). The prospect sounds like a busy, slightly sceptical engineering leader, not a pushover.`;
 
 const STR = { type: 'string' };
 const OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['angle', 'pain', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'followups', 'call_opener', 'call_questions', 'voicemail', 'objections'],
+  required: ['angle', 'pain', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'followups', 'call_conversation', 'voicemail', 'objections'],
   properties: {
     angle: { type: 'string', description: 'One sentence: the fact about them, the pain it suggests for this persona, and why algoQA now.' },
     pain: { type: 'string', description: 'The pain point chosen, from the list.' },
@@ -52,10 +53,12 @@ const OUTPUT_SCHEMA = {
     linkedin_followup: STR,
     email_subject: STR,
     email_body: STR,
-    followups: { type: 'array', description: 'Exactly 4 follow-up emails in the same thread: day 3 new pain angle + yes/no question; day 7 a useful idea they can use even without AlgoShack (offer a one-page checklist); day 14 proof + a small start (pilot on one app or journey) + ask who else owns this; day 21 polite close.',
+    followups: { type: 'array', description: 'Exactly 3 follow-up emails in the same thread (emails 2, 3 and 4): day 3 a new pain angle + a yes/no question; day 8 a useful idea they can use even without AlgoShack (offer a one-page checklist) + proof + a small start (pilot on one app or journey); day 15 a polite close that asks who else owns this.',
       items: { type: 'object', additionalProperties: false, required: ['day', 'subject', 'body'], properties: { day: { type: 'integer' }, subject: STR, body: STR } } },
-    call_opener: STR,
-    call_questions: { type: 'array', items: STR },
+    call_conversation: { type: 'array', description: 'The phone conversation, turn by turn, from the opener to the booked meeting.',
+      items: { type: 'object', additionalProperties: false, required: ['stage', 'speaker', 'line'], properties: {
+        stage: { type: 'string', enum: ['Opener', 'Permission', 'Discovery', 'Insight', 'Value', 'Objection', 'Close', 'Next steps'] },
+        speaker: { type: 'string', enum: ['You', 'Prospect'] }, line: STR } } },
     voicemail: STR,
     objections: { type: 'array', description: '4 objections and replies that turn each into a path to a booked call: "Not now / no budget", "We already have a solution, in-house automation or a vendor", "Send me more information", and the most likely objection for this persona.',
       items: { type: 'object', additionalProperties: false, required: ['says', 'reply'], properties: { says: STR, reply: STR } } },
@@ -181,14 +184,14 @@ Deno.serve(async (req) => {
   try {
     const response = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 6000,
+      max_tokens: 8000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       system: SYS,
       messages: [{
         role: 'user',
-        content: `Draft the full outreach pack for this account and contact: first email, 4 follow-ups, LinkedIn, call script and objection handling.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}${roleNote}\n</persona>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
+        content: `Draft the full outreach pack for this account and contact: LinkedIn, the first email and 3 follow-ups (4 emails in all), a full phone conversation that books a meeting, and objection handling.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}${roleNote}\n</persona>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
       }],
     });
     await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, 'Outreach draft', String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });

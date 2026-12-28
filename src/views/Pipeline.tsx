@@ -511,7 +511,8 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
       </button>
       {outreach && (
         <OutreachDialog title={opp.company} opportunityId={opp.id} signalId={opp.signal_id}
-          contact={opp.poc ? { name: opp.poc.full_name, role: opp.poc.role, email: opp.poc.email } : null}
+          contact={(() => { const c = (contacts.data ?? []).find(x => x.id === opp.primary_contact_id); return c ? { name: c.full_name, role: c.role, email: c.email, buying_role: c.buying_role } : opp.poc ? { name: opp.poc.full_name, role: opp.poc.role, email: opp.poc.email } : null; })()}
+          people={(contacts.data ?? []).filter(c => !c.do_not_contact)}
           onClose={() => setOutreach(false)} />
       )}
       <QaIntelSection o={opp} onRate={onUpdate} />
