@@ -5,6 +5,8 @@ import { useQuery } from '../lib/data';
 import { downloadCsv, formatDate } from '../lib/format';
 import { EMAIL_PLAYBOOK, EMAIL_SEQUENCE } from '../lib/algoqa';
 import { whoTheyAre } from '../lib/icp';
+import { buyingRoleOf } from '../lib/icpPlaybook';
+import { usePlaybook } from '../lib/playbookStore';
 import type { Contact } from '../lib/types';
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { logCampaign } from '../components/campaignAdd';
@@ -21,6 +23,7 @@ const addDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n
 
 /** The email campaign: first email + up to 4 follow-ups for contacts marked from the pipeline. */
 export default function Campaign() {
+  const pb = usePlaybook();
   const toast = useToast();
   const list = useQuery<CampaignContact[]>(() =>
     supabase.from('contacts').select('*, opportunity:opportunities!contacts_opportunity_id_fkey(id, company, signal_id)').neq('campaign_status', '').order('campaign_next_due', { ascending: true, nullsFirst: false }).limit(2000), []);
@@ -59,7 +62,7 @@ export default function Campaign() {
     const step = (c.campaign_step || 0) + 1;
     if (c.campaign_draft?.step === step) { setOpen(c.id); setDraft(c.campaign_draft); return; }
     setBusy(c.id);
-    const { data, error } = await supabase.functions.invoke('outreach', { body: { opportunity_id: c.opportunity_id, signal_id: c.opportunity?.signal_id, contact: { name: c.full_name, role: c.role }, sequence_step: step } });
+    const { data, error } = await supabase.functions.invoke('outreach', { body: { opportunity_id: c.opportunity_id, signal_id: c.opportunity?.signal_id, contact: { name: c.full_name, role: c.role }, buying_role: buyingRoleOf(c, pb) || undefined, sequence_step: step } });
     setBusy(null);
     let msg = error?.message;
     if (error) { try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg; } catch { /* keep */ } return toast('Could not draft: ' + msg); }
@@ -99,7 +102,7 @@ export default function Campaign() {
     for (const c of todo) {
       setBulk(`Writing ${done + failed + 1} of ${todo.length}…`);
       const step = (c.campaign_step || 0) + 1;
-      const { data, error } = await supabase.functions.invoke('outreach', { body: { opportunity_id: c.opportunity_id, signal_id: c.opportunity?.signal_id, contact: { name: c.full_name, role: c.role }, sequence_step: step } });
+      const { data, error } = await supabase.functions.invoke('outreach', { body: { opportunity_id: c.opportunity_id, signal_id: c.opportunity?.signal_id, contact: { name: c.full_name, role: c.role }, buying_role: buyingRoleOf(c, pb) || undefined, sequence_step: step } });
       if (error || !data?.email) { failed++; continue; }
       await supabase.from('contacts').update({ campaign_draft: (data as { email: unknown }).email }).eq('id', c.id);
       done++;
