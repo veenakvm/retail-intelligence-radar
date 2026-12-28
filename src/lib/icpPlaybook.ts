@@ -32,6 +32,8 @@ export interface Playbook {
   triggers: Line[];
   say: { say: string; avoid: string }[];
   proof: Line[];
+  /** Industry numbers with their source, for the hook in outreach (the drafts use only these). */
+  facts: Line[];
   negative: Line[];
 }
 
@@ -203,6 +205,12 @@ export const DEFAULT_PLAYBOOK: Playbook = {
     '64,000+ valid test cases and scripts generated for a medical-device customer, against 1,500 in its manual test plan',
     'Test automation for 20+ digital-commerce brands',
     '200,000 test cases generated and 3,000,000 test steps automated across customers (algoshack.com)',
+  ].map(text => ({ text })),
+  facts: [
+    '17% of US online shoppers who abandoned a checkout did so because the website had errors or crashed (Baymard Institute, checkout usability survey, 2025)',
+    '53% of mobile site visits are abandoned if a page takes longer than 3 seconds to load (Google, The Need for Mobile Speed, 2016)',
+    'Poor software quality cost US organisations an estimated $2.41 trillion in 2022 (CISQ, The Cost of Poor Software Quality in the US, 2022)',
+    '68% of organisations are using or planning generative AI in quality engineering; 72% of them report faster test automation from it (Capgemini, OpenText and Sogeti, World Quality Report 2024-25)',
   ].map(text => ({ text })),
   negative: [
     'Hospitals, health systems, clinics or physician groups, or diagnostic-lab and imaging-centre chains', 'Payers, insurers, TPAs or insurance brokers',

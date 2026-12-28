@@ -10,7 +10,7 @@ import { ErrorNote, PageHeader, useToast } from '../components/ui';
 
 const SECTIONS = [
   ['priority', 'Priority rules'], ['score', 'Account score'], ['personas', 'Buyer personas'], ['roles', 'Buying committee'], ['verticals', 'Verticals'],
-  ['exclusive', 'Beyond LinkedIn & Apollo'], ['pains', 'Pain points'], ['triggers', 'Buying triggers'], ['say', 'What to say'], ['negative', 'Not a fit'],
+  ['exclusive', 'Beyond LinkedIn & Apollo'], ['pains', 'Pain points'], ['triggers', 'Buying triggers'], ['say', 'What to say'], ['facts', 'Facts and numbers'], ['negative', 'Not a fit'],
 ] as const;
 
 /** Text that becomes an input (or a textarea when long) in edit mode. */
@@ -240,6 +240,11 @@ export default function ScoringPlaybook() {
           {edit && <button className="btn mt-2 py-1 text-xs" onClick={() => addRow('say', { say: '', avoid: '' })}><Plus className="h-3 w-3" /> Add a line</button>}
           <p className="mb-1 mt-3 text-xs font-bold">Proof to use (always with “up to” for results; the drafts use only these)</p>
           <Lines edit={edit} rows={pb.proof} onChange={(i, v) => setRow('proof', i, { text: v })} onDel={i => delRow('proof', i)} onAdd={() => addRow('proof', { text: '' })} />
+        </Section>
+
+        <Section id="facts" title="Facts and numbers for outreach" edit={edit} onReset={() => reset('facts')}
+          sub="Striking industry numbers the drafts may open with when an account's own facts are thin. Keep the source and year in brackets: the drafts quote them and use no other numbers. Add any your team has verified.">
+          <Lines edit={edit} rows={pb.facts} onChange={(i, v) => setRow('facts', i, { text: v })} onDel={i => delRow('facts', i)} onAdd={() => addRow('facts', { text: '' })} />
         </Section>
 
         <Section id="negative" title="Not a fit (negative ICP)" edit={edit} onReset={() => reset('negative')} sub="Do not spend sales effort on companies that are:">

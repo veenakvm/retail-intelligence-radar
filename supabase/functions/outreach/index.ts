@@ -24,20 +24,24 @@ What algoQA is: ${ALGOQA_SUMMARY}
 Pain points and how algoQA helps (pick the ONE that the account's evidence supports best):
 ${pb.pains.map(p => `- ${p.pain}: looks like "${p.looks_like}"; impact: ${p.impact}; algoQA: ${p.help}`).join('\n')}
 
-Proof you may use (AlgoShack's own published results; always "up to" for results; at most one per message; no other numbers, client names or claims):
+Proof you may use (AlgoShack's own published results; always "up to" for results; at most one per message; no other AlgoShack numbers, client names or claims; the only other numbers allowed are the industry facts below and a rough sum worked out from the account's own facts):
 ${[...pb.proof.map(p => p.text), ...PROOF_POINTS].map(p => `- ${p}`).join('\n')}
 
 Say / avoid:
 ${pb.say.map(x => `- Say: ${x.say}. Avoid: ${x.avoid}.`).join('\n')}
 
-What makes it work (follow strictly):
-1. Lead with ONE specific, dated fact about THEM from the account facts: QA hiring, app-store complaints or outages, a launch or replatforming, a new tech leader, release cadence, a regulatory event. Never open with AlgoShack. If the facts are thin, use their vertical's typical trigger and say less, but never invent facts.
-2. Connect the fact to the pain it usually creates FOR THIS PERSONA (what they care about), as a hypothesis ("usually means…", "often…"), not a claim.
-3. One or two sentences on how algoQA with our quality engineers removes that pain, in the persona's core message and words, with one proof point.
-4. A low-friction ask: an interest question ("Is cutting regression time before the next sale on your list this quarter?") or a 20-minute look at one journey of theirs. Offer an introduction fallback only in follow-ups.
-5. Plain, warm, specific English for an Indian or US engineering leader. Short sentences. No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer", "hope this finds you well"), no exclamation marks, no emojis, no bullet lists in the first email.
-6. Subject: 3-6 words about them or their problem, lower-key (e.g. "[Company] app regression before sales"); never "AlgoShack", "demo" or "QA services".
-7. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com. Use the contact's first name if given, otherwise [First name]. Add one short opt-out line at the end of the first email ("If this isn't on your radar, just say so and I won't follow up.").
+Industry facts you may quote (with the source in a few words, e.g. "Baymard found…"; no other industry numbers):
+${(pb.facts ?? []).map(f => `- ${f.text}`).join('\n') || '- (none)'}
+
+What makes it work (follow strictly). Every email is written TO THIS PERSONA about THEIR numbers, not a description of the company:
+1. HOOK (first line): one specific, dated fact about THEM from the account facts (QA hiring, app-store complaints or outages, a launch or replatforming, a new tech leader, release cadence). If the account facts are thin, open with ONE striking industry number from the list above tied to their business ("Baymard found 17% of shoppers who abandon checkout do so because the site errored. For a sale-driven app like [Company]'s…"). Never open with AlgoShack, never "I came across your company", never summarise what the company does: they know.
+2. HURT (for this persona): what the hook usually costs the KPI THIS persona is measured on (see "Cares about"): a CTO or Budget Holder: revenue at risk and cost of quality; a VP or Head of Engineering: release speed and engineers waiting on regression; a QA head or manager: regression days, script maintenance, defect leakage; a GCC head: scope with the same team. Where the facts allow, give a rough sum framed as a question, not a claim ("If regression takes 3 days before each weekly release, that is roughly 150 engineer-days a year: does that match what you see?"). Never invent their numbers.
+3. HELP (specific): one concrete thing AlgoShack offers that removes that hurt (e.g. algoQA writes and self-heals the tests from your app, runs only the tests a change affects, your Selenium or Playwright scripts stay, our quality engineers sit with your team), plus ONE AlgoShack number from the proof list with "up to".
+4. ASK: one easy question matched to the buying role, answerable in a word ("Worth 20 minutes to see it on your checkout journey?"). No calendar links in the first email.
+5. Make it worth reading: one idea they did not know or had not quantified. Each follow-up uses a DIFFERENT hook (another fact or industry number), a different hurt and a different proof point; email 3 gives something useful for free (a checklist or a 2-line tip they can use without AlgoShack).
+6. Plain, warm, specific English for an Indian or US engineering leader. Short sentences, short paragraphs (1-2 sentences). No buzzwords ("synergy", "leverage", "cutting-edge", "revolutionise", "game-changer", "hope this finds you well"), no exclamation marks, no emojis, no bullet lists in the first email.
+7. Subject: 3-6 words naming their KPI or their fact (e.g. "[Company]: regression before sale week", "3 days of regression?"); never "AlgoShack", "demo" or "QA services".
+8. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com. Use the contact's first name if given, otherwise [First name]. One short opt-out line at the end of the first email ("If this isn't on your radar, just say so and I won't follow up.").
 Limits: first email 70-120 words; follow-ups 35-80 words, each with a NEW angle (never "just checking in"); LinkedIn connection note under 280 characters; LinkedIn follow-up under 450 characters; voicemail under 50 words.
 Phone conversation: a realistic cold call of 14-20 turns that ends in a booked meeting. The rep's lines are under 40 words, natural and spoken (not email language). Stages in order: Opener (name, the dated fact about them, a permission question), Permission, Discovery (2-3 open questions with the prospect's likely answers, mirroring their words), Insight (the pain those answers point to for this persona), Value (how algoQA with our engineers removes it, one proof point), Objection (the prospect's most likely pushback for this persona and buying role, handled with acknowledge-question-reframe), Close (ask for a 30-minute session on one of their journeys with two specific time options), Next steps (confirm who else should join and what you will send). The prospect sounds like a busy, slightly sceptical engineering leader, not a pushover.`;
 
@@ -45,9 +49,11 @@ const STR = { type: 'string' };
 const OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['angle', 'pain', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'followups', 'call_conversation', 'voicemail', 'objections'],
+  required: ['angle', 'hook', 'persona_kpi', 'pain', 'linkedin_connection', 'linkedin_followup', 'email_subject', 'email_body', 'followups', 'call_conversation', 'voicemail', 'objections'],
   properties: {
     angle: { type: 'string', description: 'One sentence: the fact about them, the pain it suggests for this persona, and why algoQA now.' },
+    hook: { type: 'string', description: 'The fact or industry number Email 1 opens with, and its source.' },
+    persona_kpi: { type: 'string', description: 'The KPI this persona is measured on that the emails speak to.' },
     pain: { type: 'string', description: 'The pain point chosen, from the list.' },
     linkedin_connection: STR,
     linkedin_followup: STR,

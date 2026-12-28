@@ -19,6 +19,8 @@ interface Draft {
   call_questions?: string[];
   voicemail: string;
   pain?: string;
+  hook?: string;
+  persona_kpi?: string;
   followups?: { day: number; subject: string; body: string }[];
   objections?: { says: string; reply: string }[];
   // Older drafts
@@ -172,7 +174,8 @@ export function OutreachDialog({ title, signalId, opportunityId, contact: initia
           <>
             <div className="shrink-0 rounded-lg border border-line p-2.5 text-xs">
               <span className="font-semibold">Angle: </span>{draft.angle}
-              {draft.pain && <span className="mt-0.5 block text-[11px] text-gray-500">Pain point: {draft.pain}{serviceLine ? ` · Service line: ${serviceLine}` : ''}</span>}
+              {draft.hook && <span className="mt-0.5 block text-[11px] text-gray-600"><b>Hook:</b> {draft.hook}</span>}
+              <span className="mt-0.5 block text-[11px] text-gray-500">{draft.persona_kpi ? `Speaks to: ${draft.persona_kpi} · ` : ''}{draft.pain ? `Pain point: ${draft.pain}` : ''}{serviceLine ? ` · Service line: ${serviceLine}` : ''}</span>
             </div>
             <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line" role="tablist">
               {tabs.filter(t => t.show).map(t => {
