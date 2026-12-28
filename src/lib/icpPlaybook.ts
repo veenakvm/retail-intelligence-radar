@@ -16,6 +16,8 @@ export interface Criterion {
   active: boolean;
 }
 export interface Persona { key: string; name: string; titles: string; cares: string; message: string; focus: string }
+/** A member of the buying committee. match: comma-separated title words that identify the role (empty = set by hand only). */
+export interface BuyingRole { key: string; name: string; does: string; titles: string; match: string; cares: string; approach: string }
 export interface Vertical { name: string; tier: string; what: string; include: string; exclude: string; size_usa: string; size_india: string; triggers: string; subcategories: string }
 export interface PainPoint { pain: string; looks_like: string; impact: string; help: string }
 export interface Line { text: string }
@@ -24,6 +26,7 @@ export interface Playbook {
   company: Criterion[];
   gcc: Criterion[];
   personas: Persona[];
+  roles: BuyingRole[];
   verticals: Vertical[];
   pains: PainPoint[];
   triggers: Line[];
@@ -93,6 +96,48 @@ export const DEFAULT_PLAYBOOK: Playbook = {
     { key: 'gatekeeper', name: 'Gatekeeper', titles: 'Procurement, information security, compliance and regulatory',
       cares: 'Data security, deployment options, audit trail, vendor empanelment',
       message: "Runs on our cloud, your cloud, on-premise or fully air-gapped; role-based access, SSO and a full audit trail; your data never trains anyone else's model.", focus: 'Security and deployment choice early. Not a first contact.' },
+  ],
+  roles: [
+    { key: 'budget_holder', name: 'Budget Holder', does: 'Owns the technology budget and signs the cheque',
+      titles: 'CTO, CIO, Chief Digital Officer, Chief Product and Technology Officer, Founder or Co-founder, CEO of a D2C brand, GCC centre head or Managing Director',
+      match: 'cto, cio, cdo, cpo, cpto, ceo, cfo, chief, founder, co-founder, president, managing director, country manager, centre head, center head, gcc head, site leader, owner',
+      cares: 'Cost of quality, risk to revenue from failed releases, AI adoption, return on spend',
+      approach: 'Lead with business impact: revenue at risk from app or checkout failures, cost of manual regression, faster releases. Ask for a sponsor, not a demo.' },
+    { key: 'decision_maker', name: 'Decision-Maker', does: 'Chooses the solution and recommends it to the Budget Holder',
+      titles: 'VP / Head / Director of Engineering, Quality Engineering, QA or Testing; Head of Digital or E-commerce Technology',
+      match: 'vp, svp, evp, avp, head, director, general manager',
+      cares: 'Release velocity, test coverage, defect leakage, team productivity, fit with the current stack',
+      approach: 'Show how algoQA fits their framework and CI/CD, and propose a scoped pilot on one app or journey with clear success measures.' },
+    { key: 'champion', name: 'Champion', does: 'Feels the pain daily and sells us inside the account',
+      titles: 'QA Manager, Test Automation Manager, Quality Engineering Manager, QA / Test / Automation Architect, Engineering Productivity lead',
+      match: 'qa manager, quality manager, quality engineering manager, qe manager, test manager, testing manager, automation manager, sdet manager, qa architect, test architect, automation architect, quality architect, engineering productivity',
+      cares: 'Less script maintenance, self-healing tests, credit for faster releases, ease of adoption',
+      approach: 'Usually the best first contact. Offer a working session on their own flaky tests; give them material to take to their VP.' },
+    { key: 'influencer', name: 'Influencer', does: 'Shapes the decision without owning it',
+      titles: 'Engineering Managers, Solution or Enterprise Architects, Product Managers and Product Owners, Programme and Delivery Managers, Principal Engineers',
+      match: 'engineering manager, architect, product manager, product owner, product head, program manager, programme manager, delivery manager, principal engineer, staff engineer, manager',
+      cares: 'Fewer release delays, product quality, their own team’s workload',
+      approach: 'Share a short proof point relevant to their area and ask what slows releases today; bring them into the pilot scoping.' },
+    { key: 'operational_user', name: 'Operational User', does: 'Runs the tool day to day and owns the test suites',
+      titles: 'QA Lead, Test Lead, Automation Lead, SDET Lead, Release Manager, DevOps or CI/CD lead',
+      match: 'qa lead, test lead, testing lead, automation lead, sdet lead, quality lead, qe lead, release manager, release engineer, devops, ci/cd, build and release, team lead, lead',
+      cares: 'Setup effort, CI/CD integration, reporting, keeping their Selenium, Playwright or Appium work',
+      approach: 'Get them hands-on early: a sandbox, integration with their pipeline, and proof that existing scripts keep working.' },
+    { key: 'end_user', name: 'End-User', does: 'Uses the output: writes, runs and fixes tests',
+      titles: 'QA Engineers, Test Engineers, SDETs, Automation Engineers, Testers, Quality Analysts, Developers',
+      match: 'engineer, sdet, tester, testing, analyst, developer, qa, test, associate',
+      cares: 'Less repetitive work, fewer flaky tests, learning AI skills',
+      approach: 'Not a buyer. Useful for discovery (what breaks, how long regression takes) and as supporters in the pilot.' },
+    { key: 'gatekeeper', name: 'Gatekeeper', does: 'Controls access and the buying process',
+      titles: 'Procurement and vendor management, information security and CISO, compliance and legal, executive assistants and chiefs of staff',
+      match: 'procurement, purchase, purchasing, sourcing, vendor management, vendor manager, executive assistant, chief of staff, ciso, information security, infosec, security, compliance, legal, governance',
+      cares: 'Data security, deployment options, vendor empanelment, contract terms',
+      approach: 'Not a first contact. Send security and deployment details early (cloud, on-premise, air-gapped; SSO; audit trail) so they do not stall the deal.' },
+    { key: 'blocker', name: 'Blocker', does: 'Opposes the change or protects the current way of working',
+      titles: 'Often the owner of an in-house framework, the incumbent IT-services vendor’s team, or a leader with a competing priority. Not visible from the title: mark them by hand.',
+      match: '',
+      cares: 'Keeping control, their existing investment, avoiding risk and extra work',
+      approach: 'Do not go around them. Show that their framework stays and their team gets the credit; involve them in pilot success measures.' },
   ],
   verticals: [
     { name: 'Digital Commerce', tier: 'Tier 1', what: 'Customers buy through a website or app the company builds and runs, in any category.',
@@ -185,6 +230,28 @@ export function mergePlaybook(saved: Partial<Playbook> | null | undefined): Play
   }
   return p;
 }
+
+/** Buying role from a job title, using each role's match words in order (first match wins). '' when none matches. */
+export function buyingRoleForTitle(title: string | null | undefined, pb: Playbook): string {
+  const t = ` ${(title ?? '').toLowerCase()} `.replace(/assistant vice president/g, 'avp').replace(/senior vice president/g, 'svp')
+    .replace(/executive vice president/g, 'evp').replace(/vice[- ]president/g, 'vp').replace(/\s+/g, ' ');
+  if (!t.trim()) return '';
+  // Gatekeepers and budget holders first, so 'Head of Procurement' or 'Chief of Staff' is not read as a decision maker.
+  const order = ['gatekeeper', 'budget_holder', 'champion', 'decision_maker', 'operational_user', 'influencer', 'end_user'];
+  const rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+  for (const r of [...pb.roles].sort((a, b) => rank(a.key) - rank(b.key))) {
+    const words = r.match.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+    if (words.some(w => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}([^a-z0-9]|$)`).test(t))) return r.key;
+  }
+  return '';
+}
+/** A contact's buying role: set by hand, else from the job title. */
+export const buyingRoleOf = (c: { buying_role?: string | null; role?: string | null }, pb: Playbook) => c.buying_role || buyingRoleForTitle(c.role, pb);
+export const ROLE_BADGE: Record<string, string> = {
+  budget_holder: 'bg-indigo-100 text-indigo-800', decision_maker: 'bg-blue-100 text-blue-800', champion: 'bg-emerald-100 text-emerald-800',
+  influencer: 'bg-sky-100 text-sky-800', operational_user: 'bg-teal-100 text-teal-800', end_user: 'bg-gray-100 text-gray-700',
+  gatekeeper: 'bg-amber-100 text-amber-800', blocker: 'bg-red-100 text-red-800',
+};
 
 export const PRIORITIES = [
   { name: 'Top priority', badge: 'bg-red-700 text-white', icon: '🔴', meaning: (t: Playbook['thresholds']) => `Score ${t.top}+ out of 100: start outreach now.` },

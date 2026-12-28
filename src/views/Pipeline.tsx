@@ -7,6 +7,7 @@ import { PRIORITIES, STAGES, type Contact, type Opportunity, type OpportunityAct
 import { Empty, ErrorNote, PageHeader, Spinner, useToast } from '../components/ui';
 import { Dialog, SidePanel } from '../components/overlay';
 import { ContactCard, ContactForm, emptyContact } from '../components/contacts';
+import { BuyingCommittee, RoleBadge } from '../components/buyingRole';
 import { OutreachDialog } from '../components/outreach';
 import { BriefTab, CallNotesTab, CloseDialog, ProposalTab } from '../components/workflows';
 import { FindRightPerson, PeopleInNews } from '../components/peopleFinder';
@@ -407,7 +408,7 @@ function PeopleList({ people, skip, max = 3, onMore }: { people: ContactLite[]; 
           <span className="font-semibold text-gray-800">{c.full_name}</span>
           {c.agency_sent_at && <span className="ml-1 rounded bg-gray-100 px-1 text-[9px] font-semibold text-gray-500" title={`Sent to agency ${formatDate(c.agency_sent_at)}`}>sent</span>}
           {c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="ml-1 font-semibold text-[#0a66c2] hover:underline" aria-label={`${c.full_name} on LinkedIn`}>in</a>}
-          <span className="block text-gray-500">{c.role ? `${c.role} · ` : ''}{whoTheyAre(c.role).label}</span>
+          <span className="block text-gray-500">{c.role ? `${c.role} · ` : ''}<RoleBadge contact={c} /></span>
         </li>
       ))}
       {list.length > max && <li><button className="text-brand-600 hover:underline" onClick={e => { e.stopPropagation(); onMore(); }}>+{list.length - max} more</button></li>}
@@ -631,6 +632,7 @@ function OpportunityPanel({ opp, team, memberName, onClose, onChange, onUpdate, 
             <button className="btn-primary" onClick={() => setAddingContact(true)}><UserPlus className="h-3.5 w-3.5" /> Add contact</button>
           )}
           {contacts.error && <ErrorNote message={contacts.error.includes('contacts') ? 'Contacts are not set up yet: run supabase/migrations/002_contacts.sql in Supabase.' : contacts.error} />}
+          {(contacts.data ?? []).length > 0 && <BuyingCommittee contacts={contacts.data ?? []} company={opp.company} />}
           {contacts.loading ? <Spinner /> : (contacts.data ?? []).length === 0 && !addingContact ? (
             <p className="py-4 text-center text-xs text-gray-500">No contacts yet. Add the people you are talking to, or plan to reach.</p>
           ) : (contacts.data ?? []).map(c => (

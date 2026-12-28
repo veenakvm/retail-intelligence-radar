@@ -139,6 +139,8 @@ export interface Contact {
   source: string;
   apollo_id?: string | null;
   do_not_contact?: boolean;
+  /** Buying committee role set by hand ('' = from the job title). */
+  buying_role?: string;
   phone_status?: string;
   agency_sent_at?: string | null;
   stage?: string;

@@ -3,13 +3,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Pencil, Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { DEFAULT_PLAYBOOK, PRIORITIES, type Criterion, type Playbook } from '../lib/icpPlaybook';
+import { DEFAULT_PLAYBOOK, PRIORITIES, ROLE_BADGE, type Criterion, type Playbook } from '../lib/icpPlaybook';
 import { playbookMeta, setPlaybook, usePlaybook } from '../lib/playbookStore';
 import { timeAgo } from '../lib/format';
 import { ErrorNote, PageHeader, useToast } from '../components/ui';
 
 const SECTIONS = [
-  ['priority', 'Priority rules'], ['score', 'Account score'], ['personas', 'Buyer personas'], ['verticals', 'Verticals'],
+  ['priority', 'Priority rules'], ['score', 'Account score'], ['personas', 'Buyer personas'], ['roles', 'Buying committee'], ['verticals', 'Verticals'],
   ['exclusive', 'Beyond LinkedIn & Apollo'], ['pains', 'Pain points'], ['triggers', 'Buying triggers'], ['say', 'What to say'], ['negative', 'Not a fit'],
 ] as const;
 
@@ -160,6 +160,24 @@ export default function ScoringPlaybook() {
               </div>))}
           </div>
           <p className="mt-2 text-[11px] text-gray-500">For every account, find 5–6 people: CTO (or founder-CTO, GCC centre head), VP / Head of Engineering, VP / Head of Quality Engineering, Director of QA or Test Automation, a QA automation or test architect, and an engineering productivity leader (or, for a GCC, the global VP who sponsors the centre). Contact the champion first; stagger outreach across people at the same account.</p>
+        </Section>
+
+        <Section id="roles" title="Buying committee: 8 roles" edit={edit} onReset={() => reset('roles')}
+          sub="Every contact gets one of these roles, worked out from the job title (the title words below) or set by hand on the contact. Each account shows which roles are covered, and outreach drafts use the role's angle.">
+          <div className="grid gap-2 md:grid-cols-2">
+            {pb.roles.map((r, i) => (
+              <div key={r.key} className="rounded-xl border border-line p-3 text-xs">
+                <div className="mb-1 flex items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${ROLE_BADGE[r.key] ?? 'bg-gray-100'}`}><T edit={edit} value={r.name} onChange={v => setRow('roles', i, { name: v })} /></span>
+                  <span className="text-gray-600"><T edit={edit} value={r.does} onChange={v => setRow('roles', i, { does: v })} /></span></div>
+                <div className="space-y-1.5">
+                  <div><span className="label">Typical titles</span><T edit={edit} long value={r.titles} onChange={v => setRow('roles', i, { titles: v })} className="text-gray-700" /></div>
+                  <div><span className="label">Cares about</span><T edit={edit} long value={r.cares} onChange={v => setRow('roles', i, { cares: v })} className="text-gray-700" /></div>
+                  <div className="rounded-lg bg-brand-50/60 p-2"><span className="label">How to engage</span><T edit={edit} long value={r.approach} onChange={v => setRow('roles', i, { approach: v })} className="font-medium text-gray-800" /></div>
+                  {(edit || r.match) && <div><span className="label">Title words that identify this role</span><T edit={edit} long value={r.match} onChange={v => setRow('roles', i, { match: v })} className="text-[11px] text-gray-500" /></div>}
+                </div>
+              </div>))}
+          </div>
+          <p className="mt-2 text-[11px] text-gray-500">Title words are checked in this order: Gatekeeper, Budget Holder, Champion, Decision-Maker, Operational User, Influencer, End-User; the first match wins. Blockers can’t be seen from a title, so mark them on the contact. Aim to cover at least the Budget Holder, Decision-Maker and Champion at every Top priority account.</p>
         </Section>
 
         <Section id="verticals" title="Verticals" edit={edit} onReset={() => reset('verticals')}

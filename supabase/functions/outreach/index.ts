@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
   const { data: userData } = await db.auth.getUser();
   if (!userData.user) return json({ error: 'Sign in first.' }, 401);
 
-  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; persona?: string; tone?: string; sequence_step?: number };
+  let body: { signal_id?: string; opportunity_id?: string; contact?: { name?: string; role?: string }; persona?: string; buying_role?: string; tone?: string; sequence_step?: number };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
 
   // Load the signal (row-level security: team members only) or the opportunity's own trigger.
@@ -146,6 +146,9 @@ Deno.serve(async (req) => {
   const persona = pb.personas.find(p => p.key === body.persona) ?? pb.personas.find(p => p.key === personaKeyForTitle(body.contact?.role)) ?? pb.personas[0];
   const vertical = pb.verticals.find(v => v.name === opportunity?.vertical);
   const personaNote = `Persona: ${persona.name}. Typical titles: ${persona.titles}. Cares about: ${persona.cares}. Core message (say it in your own words): "${persona.message}" Focus on: ${persona.focus}.`
+  // The contact's place in the buying committee (Scoring tab): shapes the ask and the angle.
+  const brole = (pb.roles ?? []).find(r => r.key === body.buying_role);
+  const roleNote = brole ? `\nBuying role: ${brole.name} (${brole.does}). Cares about: ${brole.cares}. How to engage: ${brole.approach} Match the ask to this role: a Budget Holder gets a business case and a sponsor ask; a Decision-Maker a scoped pilot; a Champion or Operational User a hands-on working session; an Influencer or End-User a discovery question; a Gatekeeper security and deployment facts; a Blocker reassurance that their work stays.` : '';
     + (vertical ? `\nVertical: ${vertical.name}. Typical triggers: ${vertical.triggers}.` : '');
   const SYS = SYSTEM(pb);
 
@@ -162,7 +165,7 @@ Deno.serve(async (req) => {
         betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['subject', 'body'], properties: { subject: { type: 'string' }, body: { type: 'string' } } } } },
         system: SYS,
-        messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}\n</persona>\n\n<contact>\n${contact}\n</contact>` }],
+        messages: [{ role: 'user', content: `Write email ${step.step} of 5 in an email campaign to this person.\n\nThis email: ${step.name} (sent on day ${step.day}). Goal: ${step.goal}\nHow to write it: ${step.guidance}\nLength: ${step.words}.\nEarlier emails in the sequence (already sent, do not repeat their angle or proof point):\n${earlier}\n${step.step > 1 ? 'Write it as a reply in the same thread: subject "Re: " plus a short version of the first subject about them.\n' : ''}\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}${roleNote}\n</persona>\n\n<contact>\n${contact}\n</contact>` }],
       });
       await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, `Email campaign: email ${step.step}`, String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });
       if (response.stop_reason === 'refusal') return json({ error: 'The AI could not draft this one. Try again.' }, 422);
@@ -185,7 +188,7 @@ Deno.serve(async (req) => {
       system: SYS,
       messages: [{
         role: 'user',
-        content: `Draft the full outreach pack for this account and contact: first email, 4 follow-ups, LinkedIn, call script and objection handling.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}\n</persona>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
+        content: `Draft the full outreach pack for this account and contact: first email, 4 follow-ups, LinkedIn, call script and objection handling.\n\n<signal>\n${facts}\n</signal>\n\n<division>\n${divisionNote}\n</division>\n\n<service>\n${service}\n</service>\n\n<persona>\n${personaNote}${roleNote}\n</persona>\n\n<contact>\n${contact}\n</contact>${body.tone ? `\n\nTone requested by the rep: ${String(body.tone).slice(0, 200)}` : ''}`,
       }],
     });
     await db.from('ai_usage').insert({ ...usageRow(response.model, response.usage, 'Outreach draft', String(signal?.company ?? opportunity?.company ?? '')), source: 'app' });

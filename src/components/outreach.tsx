@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Check, Copy, Linkedin, Loader2, Mail, MessageSquareWarning, Phone, RefreshCw, Sparkles } from 'lucide-react';
-import { personaKeyFor } from '../lib/icpPlaybook';
+import { buyingRoleOf, personaKeyFor } from '../lib/icpPlaybook';
 import { usePlaybook } from '../lib/playbookStore';
 import { whoTheyAre } from '../lib/icp';
 import { supabase } from '../lib/supabase';
@@ -53,7 +53,7 @@ export function OutreachDialog({ title, signalId, opportunityId, contact, onClos
   title: string;
   signalId?: string | null;
   opportunityId?: string | null;
-  contact?: { name?: string; role?: string; email?: string } | null;
+  contact?: { name?: string; role?: string; email?: string; buying_role?: string } | null;
   onClose: () => void;
 }) {
   const [name, setName] = useState(contact?.name ?? '');
@@ -61,6 +61,7 @@ export function OutreachDialog({ title, signalId, opportunityId, contact, onClos
   const [tone, setTone] = useState('');
   const pb = usePlaybook();
   const [persona, setPersona] = useState(() => personaKeyFor(whoTheyAre(contact?.role).rank, contact?.role));
+  const [buyingRole, setBuyingRole] = useState(() => buyingRoleOf({ role: contact?.role, buying_role: contact?.buying_role }, pb));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -71,7 +72,7 @@ export function OutreachDialog({ title, signalId, opportunityId, contact, onClos
   const generate = async () => {
     setBusy(true); setErr('');
     const { data, error } = await supabase.functions.invoke('outreach', {
-      body: { signal_id: signalId ?? undefined, opportunity_id: opportunityId ?? undefined, contact: { name: name.trim(), role: role.trim() }, persona, tone: tone.trim() || undefined },
+      body: { signal_id: signalId ?? undefined, opportunity_id: opportunityId ?? undefined, contact: { name: name.trim(), role: role.trim() }, persona, buying_role: buyingRole || undefined, tone: tone.trim() || undefined },
     });
     setBusy(false);
     if (error) {
@@ -100,12 +101,18 @@ export function OutreachDialog({ title, signalId, opportunityId, contact, onClos
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label" htmlFor={`${uid}-name`}>Contact name</label><input id={`${uid}-name`} className="field" value={name} onChange={e => setName(e.target.value)} placeholder="Leave blank to use [First name]" /></div>
-          <div><label className="label" htmlFor={`${uid}-role`}>Their role</label><input id={`${uid}-role`} className="field" value={role} onChange={e => { setRole(e.target.value); setPersona(personaKeyFor(whoTheyAre(e.target.value).rank, e.target.value)); }} placeholder="e.g. Head of Quality Engineering" /></div>
+          <div><label className="label" htmlFor={`${uid}-role`}>Their role</label><input id={`${uid}-role`} className="field" value={role} onChange={e => { setRole(e.target.value); setPersona(personaKeyFor(whoTheyAre(e.target.value).rank, e.target.value)); if (!contact?.buying_role) setBuyingRole(buyingRoleOf({ role: e.target.value }, pb)); }} placeholder="e.g. Head of Quality Engineering" /></div>
           <div className="sm:col-span-2"><label className="label" htmlFor={`${uid}-persona`}>Buyer persona (from the Scoring tab)</label>
             <select id={`${uid}-persona`} className="field" value={persona} onChange={e => setPersona(e.target.value)}>
               {pb.personas.map(p => <option key={p.key} value={p.key}>{p.name}: {p.focus.split('.')[0]}</option>)}
             </select>
             <p className="mt-1 text-[11px] text-gray-500">Core message: “{pb.personas.find(p => p.key === persona)?.message}”</p></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor={`${uid}-brole`}>Buying role (from the Scoring tab)</label>
+            <select id={`${uid}-brole`} className="field" value={buyingRole} onChange={e => setBuyingRole(e.target.value)}>
+              <option value="">Not set</option>
+              {pb.roles.map(r => <option key={r.key} value={r.key}>{r.name}: {r.does}</option>)}
+            </select>
+            {buyingRole && <p className="mt-1 text-[11px] text-gray-500">How to engage: {pb.roles.find(r => r.key === buyingRole)?.approach}</p>}</div>
           <div className="sm:col-span-2"><label className="label" htmlFor={`${uid}-tone`}>Tone or angle (optional)</label>
             <input id={`${uid}-tone`} className="field" value={tone} onChange={e => setTone(e.target.value)} placeholder="e.g. more formal; mention the Diwali sale; we met at Retail Tech Summit" /></div>
         </div>
@@ -114,7 +121,7 @@ export function OutreachDialog({ title, signalId, opportunityId, contact, onClos
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : draft ? <RefreshCw className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
             {busy ? 'Drafting… (about 40 seconds)' : draft ? 'Draft again' : 'Draft outreach'}
           </button>
-          <span className="text-[11px] text-gray-500">Uses the account research (QA hiring, app quality, launches), the persona and the Scoring tab’s pain points and proof. Check every fact before sending.</span>
+          <span className="text-[11px] text-gray-500">Uses the account research (QA hiring, app quality, launches), the persona, the buying role and the Scoring tab’s pain points and proof. Check every fact before sending.</span>
         </div>
         {err && <ErrorNote message={err} />}
 

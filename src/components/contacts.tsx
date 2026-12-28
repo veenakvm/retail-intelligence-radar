@@ -3,10 +3,10 @@ import { Linkedin, Mail, Pencil, Phone, Star, Trash2, UserRound } from 'lucide-r
 import { supabase } from '../lib/supabase';
 import type { Contact } from '../lib/types';
 import { ErrorNote } from './ui';
-import { IcpBadge } from './peopleFinder';
+import { RoleBadge, RoleSelect } from './buyingRole';
 import { cleanLinkedIn, linkedInSearchUrl, nameFromLinkedIn } from '../lib/linkedin';
 
-export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source' | 'location'> & {
+export type ContactDraft = Pick<Contact, 'company' | 'full_name' | 'role' | 'email' | 'phone' | 'linkedin_url' | 'notes' | 'source' | 'location' | 'buying_role'> & {
   opportunity_id: string | null;
 };
 
@@ -39,6 +39,7 @@ export function ContactForm({
     setSaving(true);
     const row = { ...f, company: f.company.trim(), full_name: f.full_name.trim(), email: f.email.trim(), linkedin_url: normaliseLinkedIn(f.linkedin_url), location: (f.location ?? '').trim() };
     if (!row.location && !initial.location) delete (row as { location?: string }).location;   // saves even before migration 023
+    if (!row.buying_role && !initial.buying_role) delete (row as { buying_role?: string }).buying_role;   // and before 026
     const q = contactId
       ? supabase.from('contacts').update(row).eq('id', contactId).select().single()
       : supabase.from('contacts').insert(row).select().single();
@@ -63,6 +64,7 @@ export function ContactForm({
         <div><label className="label">Email</label><input className="field" type="email" value={f.email} onChange={set('email')} placeholder="name@company.com" /></div>
         <div><label className="label">Phone</label><input className="field" type="tel" value={f.phone} onChange={set('phone')} placeholder="+91 98450 12345" /></div>
         <div className="sm:col-span-2"><label className="label">LinkedIn profile</label><input className="field" value={f.linkedin_url} onChange={e => { const v = e.target.value; setF({ ...f, linkedin_url: v, full_name: f.full_name || nameFromLinkedIn(v) }); }} placeholder="Paste the profile link: linkedin.com/in/…" /></div>
+        <div className="sm:col-span-2"><label className="label">Buying role</label><RoleSelect value={f.buying_role ?? ''} title={f.role} onChange={v => setF({ ...f, buying_role: v })} /></div>
         <div className="sm:col-span-2"><label className="label">Based in</label><input className="field" value={f.location ?? ''} onChange={set('location')} placeholder="City, country, e.g. Bengaluru, India" /></div>
         <div className="sm:col-span-2"><label className="label">How we found them</label><input className="field" value={f.source} onChange={set('source')} placeholder="e.g. Speaker at Retail Tech Summit, referral from …" /></div>
         <div className="sm:col-span-2"><label className="label">Notes</label><textarea className="field min-h-[70px]" value={f.notes} onChange={set('notes')} /></div>
@@ -96,7 +98,7 @@ export function ContactCard({ contact, onEdit, onDelete, showCompany, isPrimary,
             {contact.full_name}
             {isPrimary && <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Point of contact</span>}
             {contact.do_not_contact && <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Do not contact</span>}
-            <IcpBadge title={contact.role} />
+            <RoleBadge contact={contact} />
           </div>
           <div className="mt-0.5 text-xs text-gray-500">{[contact.role, showCompany ? contact.company : ''].filter(Boolean).join(' · ') || 'Role not set'}</div>
         </div>
