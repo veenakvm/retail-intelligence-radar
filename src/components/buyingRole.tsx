@@ -1,5 +1,5 @@
 // Buying committee: each contact's role (set by hand, else from the job title) and, per account,
-// which of the 8 roles we already have someone for.
+// which of the roles we already have someone for.
 import { Linkedin } from 'lucide-react';
 import { usePlaybook } from '../lib/playbookStore';
 import { ROLE_BADGE, buyingRoleOf, type Playbook } from '../lib/icpPlaybook';
@@ -31,7 +31,7 @@ export function RoleSelect({ value, title, onChange }: { value: string; title: s
   );
 }
 
-/** The 8 roles for one account: who we have for each, and a LinkedIn search for the gaps. */
+/** The buying roles for one account: who we have for each, and a LinkedIn search for the gaps. */
 export function BuyingCommittee({ contacts, company }: { contacts: C[]; company: string }) {
   const pb = usePlaybook();
   const people = contacts.filter(c => !c.do_not_contact);

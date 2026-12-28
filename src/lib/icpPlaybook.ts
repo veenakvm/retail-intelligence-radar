@@ -108,16 +108,11 @@ export const DEFAULT_PLAYBOOK: Playbook = {
       match: 'vp, svp, evp, avp, head, director, general manager',
       cares: 'Release velocity, test coverage, defect leakage, team productivity, fit with the current stack',
       approach: 'Show how algoQA fits their framework and CI/CD, and propose a scoped pilot on one app or journey with clear success measures.' },
-    { key: 'champion', name: 'Champion', does: 'Feels the pain daily and sells us inside the account',
-      titles: 'QA Manager, Test Automation Manager, Quality Engineering Manager, QA / Test / Automation Architect, Engineering Productivity lead',
-      match: 'qa manager, quality manager, quality engineering manager, qe manager, test manager, testing manager, automation manager, sdet manager, qa architect, test architect, automation architect, quality architect, engineering productivity',
-      cares: 'Less script maintenance, self-healing tests, credit for faster releases, ease of adoption',
-      approach: 'Usually the best first contact. Offer a working session on their own flaky tests; give them material to take to their VP.' },
     { key: 'influencer', name: 'Influencer', does: 'Shapes the decision without owning it',
-      titles: 'Engineering Managers, Solution or Enterprise Architects, Product Managers and Product Owners, Programme and Delivery Managers, Principal Engineers',
-      match: 'engineering manager, architect, product manager, product owner, product head, program manager, programme manager, delivery manager, principal engineer, staff engineer, manager',
-      cares: 'Fewer release delays, product quality, their own team’s workload',
-      approach: 'Share a short proof point relevant to their area and ask what slows releases today; bring them into the pilot scoping.' },
+      titles: 'QA Manager, Test Automation Manager, Quality Engineering Manager, QA / Test / Automation Architect (often the best first contact); Engineering Managers, Solution Architects, Product Managers and Owners, Delivery Managers, Principal Engineers',
+      match: 'qa manager, quality manager, quality engineering manager, qe manager, test manager, testing manager, automation manager, sdet manager, engineering productivity, engineering manager, architect, product manager, product owner, product head, program manager, programme manager, delivery manager, principal engineer, staff engineer, manager',
+      cares: 'Less script maintenance, fewer release delays, product quality, their own team’s workload',
+      approach: 'QA managers and architects feel the pain daily: offer a working session on their own flaky tests and give them material to take to their VP. Others: a short proof point and a question on what slows releases.' },
     { key: 'operational_user', name: 'Operational User', does: 'Runs the tool day to day and owns the test suites',
       titles: 'QA Lead, Test Lead, Automation Lead, SDET Lead, Release Manager, DevOps or CI/CD lead',
       match: 'qa lead, test lead, testing lead, automation lead, sdet lead, quality lead, qe lead, release manager, release engineer, devops, ci/cd, build and release, team lead, lead',
@@ -226,6 +221,8 @@ export function mergePlaybook(saved: Partial<Playbook> | null | undefined): Play
   for (const k of Object.keys(DEFAULT_PLAYBOOK) as (keyof Playbook)[]) {
     const v = saved[k];
     if (k === 'thresholds') { if (v && typeof v === 'object') p.thresholds = { ...DEFAULT_PLAYBOOK.thresholds, ...(v as Playbook['thresholds']) }; }
+    // Champion was briefly a buying role; its people are Influencers now.
+    else if (k === 'roles' && Array.isArray(v)) { const r = (v as BuyingRole[]).filter(x => x.key !== 'champion'); if (r.length) p.roles = r; }
     else if (Array.isArray(v) && v.length) (p as unknown as Record<string, unknown>)[k] = v;
   }
   return p;
@@ -237,7 +234,7 @@ export function buyingRoleForTitle(title: string | null | undefined, pb: Playboo
     .replace(/executive vice president/g, 'evp').replace(/vice[- ]president/g, 'vp').replace(/\s+/g, ' ');
   if (!t.trim()) return '';
   // Gatekeepers and budget holders first, so 'Head of Procurement' or 'Chief of Staff' is not read as a decision maker.
-  const order = ['gatekeeper', 'budget_holder', 'champion', 'decision_maker', 'operational_user', 'influencer', 'end_user'];
+  const order = ['gatekeeper', 'budget_holder', 'decision_maker', 'operational_user', 'influencer', 'end_user'];
   const rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
   for (const r of [...pb.roles].sort((a, b) => rank(a.key) - rank(b.key))) {
     const words = r.match.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
@@ -246,10 +243,10 @@ export function buyingRoleForTitle(title: string | null | undefined, pb: Playboo
   return '';
 }
 /** A contact's buying role: set by hand, else from the job title. */
-export const buyingRoleOf = (c: { buying_role?: string | null; role?: string | null }, pb: Playbook) => c.buying_role || buyingRoleForTitle(c.role, pb);
+export const buyingRoleOf = (c: { buying_role?: string | null; role?: string | null }, pb: Playbook) =>
+  (c.buying_role === 'champion' ? 'influencer' : c.buying_role) || buyingRoleForTitle(c.role, pb);
 export const ROLE_BADGE: Record<string, string> = {
-  budget_holder: 'bg-indigo-100 text-indigo-800', decision_maker: 'bg-blue-100 text-blue-800', champion: 'bg-emerald-100 text-emerald-800',
-  influencer: 'bg-sky-100 text-sky-800', operational_user: 'bg-teal-100 text-teal-800', end_user: 'bg-gray-100 text-gray-700',
+  budget_holder: 'bg-indigo-100 text-indigo-800', decision_maker: 'bg-blue-100 text-blue-800', influencer: 'bg-sky-100 text-sky-800', operational_user: 'bg-teal-100 text-teal-800', end_user: 'bg-gray-100 text-gray-700',
   gatekeeper: 'bg-amber-100 text-amber-800', blocker: 'bg-red-100 text-red-800',
 };
 

@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
   const personaNote = `Persona: ${persona.name}. Typical titles: ${persona.titles}. Cares about: ${persona.cares}. Core message (say it in your own words): "${persona.message}" Focus on: ${persona.focus}.`
   // The contact's place in the buying committee (Scoring tab): shapes the ask and the angle.
   const brole = (pb.roles ?? []).find(r => r.key === body.buying_role);
-  const roleNote = brole ? `\nBuying role: ${brole.name} (${brole.does}). Cares about: ${brole.cares}. How to engage: ${brole.approach} Match the ask to this role: a Budget Holder gets a business case and a sponsor ask; a Decision-Maker a scoped pilot; a Champion or Operational User a hands-on working session; an Influencer or End-User a discovery question; a Gatekeeper security and deployment facts; a Blocker reassurance that their work stays.` : '';
+  const roleNote = brole ? `\nBuying role: ${brole.name} (${brole.does}). Cares about: ${brole.cares}. How to engage: ${brole.approach} Match the ask to this role: a Budget Holder gets a business case and a sponsor ask; a Decision-Maker a scoped pilot; a QA manager or architect (Influencer) or an Operational User a hands-on working session; other Influencers and End-Users a discovery question; a Gatekeeper security and deployment facts; a Blocker reassurance that their work stays.` : '';
     + (vertical ? `\nVertical: ${vertical.name}. Typical triggers: ${vertical.triggers}.` : '');
   const SYS = SYSTEM(pb);
 

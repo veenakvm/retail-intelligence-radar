@@ -162,7 +162,7 @@ export default function ScoringPlaybook() {
           <p className="mt-2 text-[11px] text-gray-500">For every account, find 5–6 people: CTO (or founder-CTO, GCC centre head), VP / Head of Engineering, VP / Head of Quality Engineering, Director of QA or Test Automation, a QA automation or test architect, and an engineering productivity leader (or, for a GCC, the global VP who sponsors the centre). Contact the champion first; stagger outreach across people at the same account.</p>
         </Section>
 
-        <Section id="roles" title="Buying committee: 8 roles" edit={edit} onReset={() => reset('roles')}
+        <Section id="roles" title={`Buying committee: ${pb.roles.length} roles`} edit={edit} onReset={() => reset('roles')}
           sub="Every contact gets one of these roles, worked out from the job title (the title words below) or set by hand on the contact. Each account shows which roles are covered, and outreach drafts use the role's angle.">
           <div className="grid gap-2 md:grid-cols-2">
             {pb.roles.map((r, i) => (
@@ -177,7 +177,7 @@ export default function ScoringPlaybook() {
                 </div>
               </div>))}
           </div>
-          <p className="mt-2 text-[11px] text-gray-500">Title words are checked in this order: Gatekeeper, Budget Holder, Champion, Decision-Maker, Operational User, Influencer, End-User; the first match wins. Blockers can’t be seen from a title, so mark them on the contact. Aim to cover at least the Budget Holder, Decision-Maker and Champion at every Top priority account.</p>
+          <p className="mt-2 text-[11px] text-gray-500">Title words are checked in this order: Gatekeeper, Budget Holder, Decision-Maker, Operational User, Influencer, End-User; the first match wins. Blockers can’t be seen from a title, so mark them on the contact. Aim to cover at least the Budget Holder, Decision-Maker and a QA Influencer at every Top priority account.</p>
         </Section>
 
         <Section id="verticals" title="Verticals" edit={edit} onReset={() => reset('verticals')}
