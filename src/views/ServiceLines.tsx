@@ -19,7 +19,7 @@ export default function ServiceLines({ openFeed }: { openFeed: (serviceLine: str
       <PageHeader eyebrow="Admin" title="Our product that can help your growth"
         sub="What AlgoShack offers retailers. Every news item in the Radar is matched to one of these, so use this page to know what to pitch and what to ask." />
       <section className="card mb-4 p-5">
-        <h2 className="text-lg font-bold text-[#172338]">algoQA: transform to AI-augmented, autonomous quality engineering</h2>
+        <h2 className="text-lg font-bold text-[#172338]">AlgoShack: AI autonomous quality engineering, with the algoQA platform</h2>
         <p className="mt-1 text-[13px] leading-relaxed text-gray-700">{ALGOQA_SUMMARY}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {OUTCOMES.map(o => (

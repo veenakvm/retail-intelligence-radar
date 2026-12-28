@@ -91,7 +91,7 @@ const RESULT_SCHEMA = {
 };
 
 // Stable system prompt (cached across requests).
-let SYSTEM_BASE = `You classify retail-industry news for a business-development team at AlgoShack, a software quality engineering company (test automation, API and performance testing, omnichannel and e-commerce QA, AI quality engineering, integration and regression testing).
+let SYSTEM_BASE = `You classify retail-industry news for a business-development team at AlgoShack, an AI autonomous quality engineering company (test automation, API and performance testing, omnichannel and e-commerce QA, AI quality engineering, integration and regression testing).
 
 The team tracks investment, expansion, acquisition and technology signals from retail companies in India and the USA, in these sectors: ${SECTORS.slice(0, -1).join(', ')}.
 
