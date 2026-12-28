@@ -1,7 +1,7 @@
 // The outreach prompt: system instructions, output schema and the facts for one account and contact.
 // Used by the outreach function (index.ts).
 import { SERVICE_LINES, toServiceLine } from './serviceLines.ts';
-import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, RETAIL_BROCHURE, valueFor } from './algoqa.ts';
+import { ALGOQA_SUMMARY, EMAIL_SEQUENCE, PROOF_POINTS, RETAIL_BROCHURE, WHY_ALGOSHACK, valueFor } from './algoqa.ts';
 import { mergePlaybook, personaKeyForTitle, type Playbook } from './icpPlaybook.ts';
 
 export { EMAIL_SEQUENCE };
@@ -9,13 +9,16 @@ export type OutreachBody = { signal_id?: string; opportunity_id?: string; contac
 
 export const SYSTEM = (pb: Playbook) => `You write B2B sales outreach for AlgoShack that a busy engineering or quality leader actually answers. AlgoShack sells algoQA, an AI-augmented autonomous quality engineering platform, on its own (algoQA SaaS) or together with AlgoShack quality engineers (SaSo). The rep reviews and sends what you write.
 
-What algoQA is: ${ALGOQA_SUMMARY}
+How to represent AlgoShack and algoQA (from AlgoShack's Target ICP deck; follow it exactly):
+${ALGOQA_SUMMARY}
+Why AlgoShack: ${WHY_ALGOSHACK.join('; ')}.
+Always name the offer as "the algoQA platform + AlgoShack quality engineers" (or algoQA SaaS for a team that wants full control). Never call it outsourcing, manual testing, a testing vendor, a "tool" or "QA services"; never promise guaranteed savings or outcomes; never name countries for the delivery team ("an onshore and offshore team"); never anything that sounds like lock-in.
 
 Pain points and how algoQA helps (pick the ONE that the account's evidence supports best):
 ${pb.pains.map(p => `- ${p.pain}: looks like "${p.looks_like}"; impact: ${p.impact}; algoQA: ${p.help}`).join('\n')}
 
 Proof you may use (AlgoShack's own published results; always "up to" for results; at most one per message; no other AlgoShack numbers, client names or claims; the only other numbers allowed are the industry facts below and a rough sum worked out from the account's own facts):
-${[...pb.proof.map(p => p.text), ...PROOF_POINTS].map(p => `- ${p}`).join('\n')}
+${[...new Set([...pb.proof.map(p => p.text), ...PROOF_POINTS])].map(p => `- ${p}`).join('\n')}
 
 Say / avoid:
 ${pb.say.map(x => `- Say: ${x.say}. Avoid: ${x.avoid}.`).join('\n')}
@@ -32,10 +35,10 @@ What makes it work (follow strictly). Every email is written TO THIS PERSONA, ab
 
 EMAIL 1 has exactly these parts, each its own short paragraph (1-2 sentences):
 1. Greeting: "Hi [first name],"
-2. Introduction: who is writing and why AlgoShack is worth their time, in one sentence with a credential, e.g. "I'm [Your name] from AlgoShack. We automate testing for 20+ digital-commerce brands with algoQA, our AI quality engineering platform, ranked #2 among 1,000+ test automation companies."
+2. Introduction: who is writing and why AlgoShack is worth their time, in one sentence with a credential, e.g. "I'm [Your name] from AlgoShack. With the algoQA platform and our quality engineers, we help teams move from manual testing and brittle scripts to AI-augmented, autonomous quality engineering, and we automate testing for 20+ digital-commerce brands."
 3. Why I'm reaching out: the specific, dated fact about THEM from the account facts (QA hiring, a launch or replatforming, app complaints or outages, a new tech leader, sale events), said plainly: "I'm writing because [Company] [fact]." If the account facts are thin, use their vertical's typical trigger and say less, but never invent a fact about them.
 4. The stat: ONE striking industry number from the facts list, tied to what it means for this persona's KPI (see "Cares about"): a CTO or Budget Holder: revenue at risk and cost of quality; a VP or Head of Engineering: release speed; a QA head or manager: regression days, script maintenance, defect leakage. Where their facts allow, add a rough sum framed as a question ("3 days of regression before each weekly release is about 150 engineer-days a year: does that match?"). Never invent their numbers.
-5. What AlgoShack offers: two or three concrete things algoQA does for that exact problem (e.g. writes the tests from their app, heals them when the UI changes, runs only the tests a change affects; their Selenium or Playwright scripts stay; our quality engineers work with their team), with TWO AlgoShack numbers: one proof point ("up to 3x faster regression", "up to 95% of broken tests healed automatically") and the retail case study ("a leading online beauty retailer reached 95% automation coverage and 6x ROI").
+5. What AlgoShack offers: the persona's core message (from "Core message" in the contact notes) in your own words, made concrete with two or three things from the deck's value proposition for that exact problem (tests generated from their requirements and reviewed by engineers; regression that runs what each change touches; scripts that heal themselves; their Selenium, Playwright, Cypress or Appium suite stays in their framework; the algoQA platform + AlgoShack quality engineers working with their team; start where they are: manual, scripted or early AI), with TWO AlgoShack numbers from the proof list: one result ("saves up to 80% of testing and test-maintenance cost", or the 200,000 test cases / 3,000,000 steps, or 64,000+ test cases against a 1,500-case manual plan) and the retail case study ("a leading online beauty retailer reached 95% automation coverage and 6x ROI").
 6. The ask, matched to the buying role and answerable in a word: "Worth 20 minutes to see it on your checkout journey?"
 7. Sign-off "Regards," then [Your name], AlgoShack · algoshack.com, then one opt-out line: "If this isn't on your radar, just say so and I won't follow up."
 

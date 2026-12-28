@@ -1,23 +1,28 @@
 // What AlgoShack / algoQA offers retail and digital commerce, and why it matters to each retail division.
-// Source: AlgoShack "Engineering Quality at the Speed of AI" deck and the AlgoShack Target ICP (2026).
+// Source: the AlgoShack Target ICP deck (USA and India, 2026) and the AlgoShack retail brochure.
 // Used by the outreach drafts (copied next to the Edge Function on deploy) and the "Our product" page.
-// Figures are AlgoShack's own published results: always say "up to" and never add other numbers.
+// How algoQA is represented follows the ICP deck (sections 13-15): always "the algoQA platform + AlgoShack quality engineers",
+// results with "up to", no other AlgoShack numbers.
 
 export const ALGOQA_SUMMARY =
-  'algoQA is an AI-augmented autonomous quality engineering platform. It turns requirements and recorded journeys into ready-to-run tests, runs only the tests a change affects, heals broken tests as the app changes, and pinpoints the root cause of failures. It works across web, mobile, desktop, POS and embedded, API and load testing, keeps your existing Selenium, Playwright, Cypress or Appium scripts, and runs in your cloud or on-premises. AlgoShack offers it as SaaS, or with AlgoShack quality engineers running it with your team (SaSo).';
+  'algoQA helps teams transform to AI-augmented, autonomous quality engineering. Tests are generated from requirements by algoQA and reviewed by engineers; regression runs what each change touches, not everything every time; scripts heal themselves as the application changes; and the team gets more coverage without more people. It covers web, mobile, API, desktop and embedded applications, with requirement-to-result traceability. Two ways to buy: algoQA SaaS (the platform, run by the customer\'s team) or SaSo, algoQA platform-led services (the algoQA platform + AlgoShack quality engineers working with the customer\'s team, time and material, sized after discovery). Start where you are: from manual testing (automation without building a framework), from scripted Selenium, Playwright, Cypress or Appium suites (keep them; add AI-generated tests and self-healing) or from early AI experiments (a governed system across the whole test estate). The scripts stay in the customer\'s framework, and they can move to SaaS whenever ready. Runs on our cloud, their cloud, on-premise or fully air-gapped, with role-based access, SSO and a full audit trail; customer data never trains anyone else\'s model.';
 
 /** Results and facts AlgoShack may quote (with "up to" for results). */
 export const PROOF_POINTS = [
-  'Up to 99% of defects caught before release',
-  'Up to 95% of broken tests healed automatically as the app changes',
-  'Up to 3x faster regression cycles, by running only the tests a change affects',
-  'Up to 5x less test-maintenance effort',
-  'Platform-wide productivity gains of up to 10–15x, compared with 10–15% per engineer from coding assistants alone',
+  'Saves up to 80% of testing and test-maintenance cost (a past result: always "up to", never a guarantee)',
+  '64,000+ valid test cases and scripts generated for a medical-device customer, against 1,500 in its manual test plan',
   'Test automation for 20+ digital-commerce brands',
-  '8+ years in quality engineering, 250+ enterprise engagements, 300+ AI-native quality engineers',
-  'Ranked #2 globally among 1,000+ test automation companies; G2 rating 4.9',
-  'Runs on-premises or in your cloud: your data stays with you; no lock-in, your scripts stay in your framework',
+  '200,000 test cases generated and 3,000,000 test steps automated across customers (algoshack.com)',
   'A leading online beauty retailer (web, Android and iOS): 4,352 test cases and 29,659 test steps automated, 95% test automation coverage, 30+ defects found and 6x ROI compared with traditional automation (AlgoShack retail case study; do not name the retailer)',
+];
+
+/** Why AlgoShack, from the ICP deck (section 15). */
+export const WHY_ALGOSHACK = [
+  'We manage end-to-end automation with algoQA, not just the tool',
+  'Industry focus on digital commerce, retail, medical devices, fintech and banking',
+  'Deep experience in AI-enabled test automation',
+  'Flexible engagement: QA strategy consulting, managed testing services, or the platform alone',
+  'Quality at organisation level or project level',
 ];
 
 /** From AlgoShack's retail brochure (the two-page PDF reps attach to Email 3). */
@@ -29,10 +34,10 @@ export const RETAIL_BROCHURE = `AlgoShack retail brochure (two pages; the rep at
 
 /** The headline outcomes, for the product page. */
 export const OUTCOMES = [
-  { value: '99%', label: 'defects caught before release' },
-  { value: '95%', label: 'self-healing accuracy' },
-  { value: '3x', label: 'faster regression cycles' },
-  { value: '5x', label: 'less test maintenance' },
+  { value: 'up to 80%', label: 'less testing and test-maintenance cost' },
+  { value: '200,000', label: 'test cases generated across customers' },
+  { value: '3,000,000', label: 'test steps automated' },
+  { value: '20+', label: 'digital-commerce brands automated' },
 ];
 
 export interface DivisionValue {
@@ -135,7 +140,7 @@ export const EMAIL_SEQUENCE: SequenceStep[] = [
     guidance: 'Name the free offer from the playbook (e.g. the Checkout Risk Scan) and say in one line what they get and how fast. Tie it to one retail challenge from the brochure that fits them, quote the beauty-retailer case study (6x ROI, 95% automation coverage), and say the two-page retail brochure is attached. End with a yes/no question to start it.' },
   { step: 4, day: 14, name: 'Follow-up 3 · proof and a small start', words: '50-80 words',
     goal: 'Build trust and lower the risk of saying yes.',
-    guidance: 'Use credibility facts (8+ years, 250+ enterprise engagements, #2 globally among 1,000+ test automation companies, G2 4.9, runs on-premises, no lock-in, scripts stay in your framework). Propose a small start: a pilot on one app or journey. Ask who the right person is if it is not them.' },
+    guidance: 'Use credibility from the ICP deck (200,000 test cases generated and 3,000,000 test steps automated across customers; 64,000+ test cases against a 1,500-case manual plan for a medical-device customer; runs on their cloud, on-premise or air-gapped; their scripts stay in their framework; the algoQA platform + AlgoShack quality engineers, time and material after discovery). Propose a small start: a pilot on one app or journey. Ask who the right person is if it is not them.' },
   { step: 5, day: 21, name: 'Follow-up 4 · polite close', words: '30-50 words',
     goal: 'Close the loop respectfully; break-up emails often get the most replies.',
     guidance: 'Say this is the last note, restate the one-line value, and leave the door open ("If testing speed becomes a priority before your next big release, I am happy to help"). No guilt, no pressure.' },
@@ -144,7 +149,7 @@ export const EMAIL_SEQUENCE: SequenceStep[] = [
 /** How the team runs the campaign. Shown on the Email campaign page. */
 export const EMAIL_PLAYBOOK = [
   { title: 'Who to include', text: 'Accounts with a fit score of 51+ (High priority). Per account, 1–3 people: the decision maker, the engineering or QA buyer and the champion. Only people with a verified work email who are not marked "do not contact".' },
-  { title: 'Make the first email irresistible', text: 'Open with their situation, not AlgoShack. Turn each capability into a plain benefit with a result (“Tests that fix themselves: up to 5x less maintenance”). Add proof, one easy ask with a fallback (“or introduce me to the right person”), and a P.S. with a free offer. The drafts follow this; check every fact about the prospect before sending.' },
+  { title: 'Make the first email irresistible', text: 'Open with their situation, not AlgoShack. Turn each capability into a plain benefit with a result (“Scripts that heal themselves: up to 80% less testing and test-maintenance cost”). Add proof, one easy ask with a fallback (“or introduce me to the right person”), and a P.S. with a free offer. The drafts follow this; check every fact about the prospect before sending.' },
   { title: 'Timing', text: 'Send Tuesday to Thursday, 9–11 am in their time zone. Follow-ups on day 3, 7, 14 and 21, in the same email thread. Stop the moment someone replies.' },
   { title: 'Stagger within an account', text: 'Start with the champion or engineering buyer; email the decision maker 2–3 days later with a different angle. Never send the same email to several people at one company.' },
   { title: 'Protect deliverability', text: 'Send from a real person’s mailbox, at most 30–50 new emails a day per mailbox, plain text, no attachments and no links in the first email. Warm up any new sending domain for 2–3 weeks first.' },

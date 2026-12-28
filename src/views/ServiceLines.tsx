@@ -19,19 +19,19 @@ export default function ServiceLines({ openFeed }: { openFeed: (serviceLine: str
       <PageHeader eyebrow="Admin" title="Our product that can help your growth"
         sub="What AlgoShack offers retailers. Every news item in the Radar is matched to one of these, so use this page to know what to pitch and what to ask." />
       <section className="card mb-4 p-5">
-        <h2 className="text-lg font-bold text-[#172338]">algoQA: quality at the speed of AI</h2>
+        <h2 className="text-lg font-bold text-[#172338]">algoQA: transform to AI-augmented, autonomous quality engineering</h2>
         <p className="mt-1 text-[13px] leading-relaxed text-gray-700">{ALGOQA_SUMMARY}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {OUTCOMES.map(o => (
             <div key={o.label} className="rounded-xl bg-[#f4f7fb] p-3">
-              <div className="text-2xl font-bold text-brand-600">up to {o.value}</div>
+              <div className="text-2xl font-bold text-brand-600">{o.value}</div>
               <div className="text-xs text-gray-600">{o.label}</div>
             </div>
           ))}
         </div>
         <details className="mt-3 text-xs text-gray-600"><summary className="cursor-pointer font-semibold text-brand-600">Proof points the team can quote</summary>
           <ul className="mt-2 list-disc space-y-1 pl-5">{PROOF_POINTS.map(p => <li key={p}>{p}</li>)}</ul>
-          <p className="mt-2 text-[11px] text-gray-500">AlgoShack’s own published results: always say “up to”, and do not add other numbers.</p>
+          <p className="mt-2 text-[11px] text-gray-500">From AlgoShack’s Target ICP deck and retail brochure: say results with “up to”, always say “the algoQA platform + AlgoShack quality engineers”, and do not add other numbers.</p>
         </details>
       </section>
 
